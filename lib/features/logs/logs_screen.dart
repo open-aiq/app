@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../services.dart';
 import '../../widgets/monitor_illustration.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../theme.dart';
 
 /// Important events uploaded by the monitor (errors, WiFi, OTA, boots).
 /// Shown as the Logs tab of the monitor screen.
@@ -100,10 +101,11 @@ class _LogsViewState extends State<LogsView> {
         if (before == null) _updatedAt = DateTime.now();
       });
       return;
-    } on ApiException catch (e) {
-      error = e.message;
-    } catch (_) {
-      error = "Couldn't load logs. Check your connection.";
+    } catch (e) {
+      error = friendlyError(
+        e,
+        fallback: "Couldn't load logs. Check your connection.",
+      );
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
@@ -202,9 +204,7 @@ class _LogsViewState extends State<LogsView> {
                       _nextBefore == null
                           ? "That's everything"
                           : 'Loading older entries…',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                      style: theme.mutedSmall,
                     ),
             ),
           ),
@@ -345,12 +345,7 @@ class _LogRowLayout extends StatelessWidget {
                 children: [
                   Text(message, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: 2),
-                  Text(
-                    meta,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
+                  Text(meta, style: theme.mutedSmall),
                 ],
               ),
             ),

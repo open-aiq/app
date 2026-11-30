@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../tokens.g.dart';
+
 import '../api/models.dart';
 import '../format.dart';
 import 'ota_badge.dart';
 import 'soft_card.dart';
 import 'states.dart';
 import 'tiles.dart';
+import '../theme.dart';
 
 /// The monitor card on the home screen: icon, name, status and update badge,
 /// then the AQI block with temperature and PM2.5. It only draws what it's
@@ -181,7 +184,7 @@ class _ReadingRow extends StatelessWidget {
       children: [
         Expanded(
           flex: 5,
-          child: loading ? SkeletonShape(radius: 20, child: aqi) : aqi,
+          child: loading ? SkeletonShape(radius: AiqRadii.xl, child: aqi) : aqi,
         ),
         const SizedBox(width: 18),
         Expanded(
@@ -326,12 +329,7 @@ class _StatusLine extends StatelessWidget {
           semanticLabel: online ? 'Online' : 'Offline',
         ),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+        Text(text, style: theme.mutedSmall),
       ],
     );
   }

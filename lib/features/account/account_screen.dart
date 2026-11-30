@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../widgets/status_pill.dart';
 import 'account.dart';
+import '../../theme.dart';
 
 /// Your profile, the ways you sign in, and deleting your account. It reads
 /// and changes everything through [AccountScope.actions], so it works the
@@ -20,9 +22,7 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _pending;
   String? _error;
 
-  void _snack(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) => showSnack(context, message);
 
   /// Runs a one-tap change with a progress bar and a calm inline error.
   Future<bool> _run(
@@ -331,9 +331,7 @@ class _AccountScreenState extends State<AccountScreen> {
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
           child: Text(
             'The ways you can sign in, here and on the web.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: theme.mutedSmall,
           ),
         ),
         if (_pending != null)
@@ -465,12 +463,7 @@ class _ProfileRow extends StatelessWidget {
                   ),
                 ),
                 if (account?.email != null && account!.email != account.name)
-                  Text(
-                    account.email!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  Text(account.email!, style: theme.mutedSmall),
               ],
             ),
           ),
@@ -615,20 +608,17 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(left: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: muted ? scheme.surfaceContainerHigh : scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: muted ? scheme.onSurfaceVariant : scheme.onSecondaryContainer,
-        ),
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: StatusPill(
+        label: label,
+        background: muted
+            ? scheme.surfaceContainerHigh
+            : scheme.secondaryContainer,
+        foreground: muted
+            ? scheme.onSurfaceVariant
+            : scheme.onSecondaryContainer,
       ),
     );
   }

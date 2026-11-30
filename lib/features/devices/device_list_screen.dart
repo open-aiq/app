@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/keep_last.dart';
@@ -101,9 +102,11 @@ class _DeviceListScreenState extends State<DeviceListScreen> {
         key: const ValueKey('error'),
         child: ErrorView(
           title: 'Couldn’t load your monitors',
-          message: error is ApiException
-              ? error.message
-              : "The server didn't answer. Check your connection and try again.",
+          message: friendlyError(
+            error ?? '',
+            fallback:
+                "The server didn't answer. Check your connection and try again.",
+          ),
           onRetry: _load,
         ),
       );

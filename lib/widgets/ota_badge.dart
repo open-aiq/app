@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../tokens.g.dart';
+import 'status_pill.dart';
 
 /// Small badge for a device's firmware-update state; hidden when up to date.
 class OtaBadge extends StatelessWidget {
@@ -54,29 +56,12 @@ class OtaBadge extends StatelessWidget {
         Icons.info_outline,
       ),
     };
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: compact ? 16 : 14, color: foreground),
-          if (!compact) ...[
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ],
-      ),
+    final badge = StatusPill(
+      label: label,
+      icon: icon,
+      background: background,
+      foreground: foreground,
+      iconOnly: compact,
     );
     return Semantics(
       button: onTap != null,
@@ -85,7 +70,7 @@ class OtaBadge extends StatelessWidget {
       child: onTap == null
           ? badge
           : InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AiqRadii.md),
               onTap: onTap,
               child: badge,
             ),

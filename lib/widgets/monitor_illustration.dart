@@ -114,7 +114,7 @@ class _MonitorPainter extends CustomPainter {
       Paint()..color = palette.sage,
     );
 
-    final face = Paint()..color = Colors.white;
+    final face = Paint()..color = palette.face;
     canvas.drawCircle(const Offset(52, 45), 2.4, face);
     canvas.drawCircle(const Offset(68, 45), 2.4, face);
     canvas.drawPath(
@@ -122,7 +122,7 @@ class _MonitorPainter extends CustomPainter {
         ..moveTo(52, 52)
         ..quadraticBezierTo(60, 58, 68, 52),
       Paint()
-        ..color = Colors.white
+        ..color = palette.face
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,

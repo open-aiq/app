@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../widgets/status_pill.dart';
 import '../firmware/firmware_screen.dart' show FirmwareSection;
 import '../provisioning/connect_screen.dart';
 import '../provisioning/provisioning_screen.dart' show currentPosition;
 import '../../tokens.g.dart';
+import '../../theme.dart';
 
 /// The Settings tab of the monitor screen: everything the web dashboard can
 /// change (name, sharing, delete), plus settings that live on the monitor
@@ -38,9 +40,11 @@ class DeviceSettingsView extends StatefulWidget {
 
 class _DeviceSettingsViewState extends State<DeviceSettingsView> {
   late final _name = TextEditingController(text: widget.device.name);
-  late bool _outdoor = widget.device.isOutdoor;
-  late bool _public = widget.device.isPublic;
-  late bool _locationPublic = widget.device.isLocationPublic;
+  late Sharing _sharing = (
+    outdoor: widget.device.isOutdoor,
+    public: widget.device.isPublic,
+    locationPublic: widget.device.isPublic && widget.device.isLocationPublic,
+  );
   late Device _device = widget.device;
   bool _saving = false;
   String? _error;
@@ -55,13 +59,13 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
 
   bool get _dirty =>
       _name.text.trim() != _device.name ||
-      _outdoor != _device.isOutdoor ||
-      _public != _device.isPublic ||
-      (_public && _locationPublic) != _device.isLocationPublic;
+      _sharing.outdoor != _device.isOutdoor ||
+      _sharing.public != _device.isPublic ||
+      _sharing.locationPublic != (_device.isPublic && _device.isLocationPublic);
 
-  void _snack(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) {
+    if (mounted) showSnack(context, message);
+  }
 
   Future<void> _copyDeviceId() async {
     await Clipboard.setData(ClipboardData(text: _device.deviceId));
@@ -83,9 +87,9 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       final updated = await AppServices.of(context).api.updateDevice(
         _device.id,
         name: name,
-        isOutdoor: _outdoor,
-        isPublic: _public,
-        isLocationPublic: _public && _locationPublic,
+        isOutdoor: _sharing.outdoor,
+        isPublic: _sharing.public,
+        isLocationPublic: _sharing.locationPublic,
       );
       if (!mounted) return;
       setState(() => _device = updated);
@@ -115,15 +119,15 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     setState(() => _bleBusy = label);
     try {
       await action(session);
-    } on BleProtocolException catch (e) {
-      setState(() => _bleError = e.message);
-    } on ApiException catch (e) {
-      setState(() => _bleError = e.message);
     } catch (e) {
-      setState(
-        () =>
-            _bleError = friendlyError(e, fallback: '$label failed. Try again.'),
-      );
+      if (mounted) {
+        setState(
+          () => _bleError = friendlyError(
+            e,
+            fallback: '$label failed. Try again.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _bleBusy = null);
     }
@@ -322,37 +326,15 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                   icon: const Icon(Icons.copy_outlined, size: 20),
                 ),
               ),
-              SectionSwitch(
-                icon: const Icon(Icons.park_outlined),
-                title: 'Installed outdoors',
-                value: _outdoor,
-                onChanged: (value) => setState(() => _outdoor = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.public),
-                title: 'Share data publicly',
-                subtitle: 'Readings appear on the public map',
-                value: _public,
-                onChanged: (value) => setState(() => _public = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.place_outlined),
-                title: 'Share exact location',
-                subtitle: _public
-                    ? 'Shown on the public map'
-                    : 'Turn on public sharing first',
-                value: _public && _locationPublic,
-                onChanged: _public
-                    ? (value) => setState(() => _locationPublic = value)
-                    : null,
+              ...sharingSwitches(
+                value: _sharing,
+                onChanged: (sharing) => setState(() => _sharing = sharing),
               ),
             ],
           ),
           InlineError(_error),
           AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : AiqMotion.resize,
+            duration: calmDuration(context, AiqMotion.resize),
             curve: Curves.easeInOutCubic,
             child: _dirty || _saving
                 ? Padding(
@@ -380,9 +362,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
             child: Text(
               'These need a Bluetooth connection. Put the monitor in pairing mode first.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.mutedSmall,
             ),
           ),
           if (_bleBusy != null)
@@ -459,37 +439,16 @@ class _BleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: connected
-            ? scheme.secondaryContainer
-            : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            connected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
-            size: 14,
-            color: connected
-                ? scheme.onSecondaryContainer
-                : scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            connected ? 'Connected' : 'Not connected',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: connected
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+    final scheme = Theme.of(context).colorScheme;
+    return StatusPill(
+      label: connected ? 'Connected' : 'Not connected',
+      icon: connected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
+      background: connected
+          ? scheme.secondaryContainer
+          : scheme.surfaceContainerHigh,
+      foreground: connected
+          ? scheme.onSecondaryContainer
+          : scheme.onSurfaceVariant,
     );
   }
 }

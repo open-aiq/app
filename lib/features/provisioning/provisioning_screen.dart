@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../errors.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
@@ -9,6 +10,7 @@ import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
 import 'connect_screen.dart';
 import 'provisioning_controller.dart';
+import '../../theme.dart';
 
 /// "Add monitor": pair over BLE, register if needed, send WiFi + location.
 class ProvisioningScreen extends StatefulWidget {
@@ -182,9 +184,7 @@ class _RegisterStep extends StatefulWidget {
 class _RegisterStepState extends State<_RegisterStep> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  bool _outdoor = false;
-  bool _public = false;
-  bool _locationPublic = false;
+  Sharing _sharing = (outdoor: false, public: false, locationPublic: false);
 
   @override
   void dispose() {
@@ -221,32 +221,9 @@ class _RegisterStepState extends State<_RegisterStep> {
                       : null,
                 ),
               ),
-              SectionSwitch(
-                icon: const Icon(Icons.park_outlined),
-                title: 'Installed outdoors',
-                value: _outdoor,
-                onChanged: (value) => setState(() => _outdoor = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.public),
-                title: 'Share data publicly',
-                subtitle: 'Readings appear on the public map',
-                value: _public,
-                onChanged: (value) => setState(() {
-                  _public = value;
-                  if (!value) _locationPublic = false;
-                }),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.place_outlined),
-                title: 'Share exact location',
-                subtitle: _public
-                    ? 'Shown on the public map'
-                    : 'Turn on public sharing first',
-                value: _locationPublic,
-                onChanged: _public
-                    ? (value) => setState(() => _locationPublic = value)
-                    : null,
+              ...sharingSwitches(
+                value: _sharing,
+                onChanged: (sharing) => setState(() => _sharing = sharing),
               ),
             ],
           ),
@@ -259,9 +236,9 @@ class _RegisterStepState extends State<_RegisterStep> {
                     if (!_form.currentState!.validate()) return;
                     controller.register(
                       name: _name.text.trim(),
-                      isOutdoor: _outdoor,
-                      isPublic: _public,
-                      isLocationPublic: _locationPublic,
+                      isOutdoor: _sharing.outdoor,
+                      isPublic: _sharing.public,
+                      isLocationPublic: _sharing.locationPublic,
                     );
                   },
             child: controller.busy
@@ -345,9 +322,7 @@ class _WifiStepState extends State<_WifiStep> {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
                     "No networks found yet. You can type the name below.",
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).mutedSmall,
                   ),
                 )
               : SectionCard(
@@ -456,9 +431,11 @@ class _LocationStepState extends State<_LocationStep> {
       _lat.text = position.latitude.toStringAsFixed(6);
       _lon.text = position.longitude.toStringAsFixed(6);
     } catch (e) {
-      _locationError = e is BleProtocolException
-          ? e.message
-          : "Couldn't get this phone's location. Enter the coordinates instead.";
+      _locationError = friendlyError(
+        e,
+        fallback:
+            "Couldn't get this phone's location. Enter the coordinates instead.",
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -589,9 +566,7 @@ class _VerifyStep extends StatelessWidget {
           'Set this monitor up before? As a last resort, its device key may '
           'be out of date. Sending a new one replaces the old key.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).mutedSmall,
         ),
         TextButton(
           onPressed: controller.busy
