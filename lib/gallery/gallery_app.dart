@@ -43,7 +43,7 @@ const galleryScreens = [
 /// fail calmly here.
 ///
 /// It uses the real top bar and avatar menu with a sample account, so the
-/// theme, Settings and links work here just as they do in the app.
+/// theme, Settings and links work here as they do in the app.
 class GalleryApp extends StatefulWidget {
   const GalleryApp({
     super.key,
@@ -232,7 +232,11 @@ class GalleryScreen extends StatelessWidget {
                 'Once your monitor is online and sending data, its readings '
                 'show up here.',
           ),
-          const ErrorView(message: 'We couldn’t load your monitors.'),
+          const ErrorView(
+            title: 'Couldn’t load your monitors',
+            message:
+                'It’s usually a brief hiccup. Give it another try in a moment.',
+          ),
           QuietNote(
             updatedAt: DateTime.now().subtract(const Duration(minutes: 2)),
             onRetry: () {},

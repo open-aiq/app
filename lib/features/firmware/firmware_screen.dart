@@ -259,7 +259,7 @@ class _JobCard extends StatelessWidget {
     final (title, detail) = switch (job.status) {
       'approved' => (
         'Update to ${job.version} approved',
-        'The monitor starts downloading at its next check-in (within about 10 minutes), or right away if it is connected over Bluetooth.',
+        "The monitor starts downloading at its next check-in (within about 10 minutes), or right away if it's connected over Bluetooth.",
       ),
       'downloading' => (
         'Downloading ${job.version}',

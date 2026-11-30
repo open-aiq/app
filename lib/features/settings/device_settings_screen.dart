@@ -12,12 +12,10 @@ import '../provisioning/connect_screen.dart';
 import '../provisioning/provisioning_screen.dart' show currentPosition;
 import '../../tokens.g.dart';
 
-/// Everything the web portal can change, plus settings that live on the
-/// monitor itself and need a Bluetooth connection.
-///
-/// Pops the updated [Device], or [deleted] after deletion.
-/// Name, sharing, WiFi, location and maintenance for one monitor. Shown as
-/// the Settings tab of the monitor screen.
+/// The Settings tab of the monitor screen: everything the web dashboard can
+/// change (name, sharing, delete), plus settings that live on the monitor
+/// itself and need a Bluetooth connection (WiFi, location, device key,
+/// firmware, factory reset).
 class DeviceSettingsView extends StatefulWidget {
   const DeviceSettingsView({
     super.key,
@@ -122,7 +120,10 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     } on ApiException catch (e) {
       setState(() => _bleError = e.message);
     } catch (e) {
-      setState(() => _bleError = '$label failed: $e');
+      setState(
+        () =>
+            _bleError = friendlyError(e, fallback: '$label failed. Try again.'),
+      );
     } finally {
       if (mounted) setState(() => _bleBusy = null);
     }
@@ -134,8 +135,8 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     if (!result.ok) {
       throw BleProtocolException(
         result.failure == SaveFailure.wifi
-            ? 'Saved, but the monitor could not join WiFi. Check the network and password.'
-            : 'The monitor could not store the settings.',
+            ? "Saved, but the monitor couldn't join WiFi. Check the network and password."
+            : "The monitor couldn't save the settings. Try again.",
       );
     }
     await ble.refreshInfo();
@@ -166,27 +167,27 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
   Future<void> _rotateKey() async {
     final confirmed = await confirmDialog(
       context,
-      title: 'Rotate device key?',
+      title: 'Replace device key?',
       message:
-          'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working immediately.',
-      confirmLabel: 'Rotate key',
+          'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working right away.',
+      confirmLabel: 'Replace key',
     );
     if (!confirmed || !mounted) return;
-    await _withDevice('Rotating key', (session) async {
-      // Only rotate while connected, so the monitor receives the new key right away.
+    await _withDevice('Replacing the key', (session) async {
+      // Only replace the key while connected, so the monitor receives the new key right away.
       final rotated = await AppServices.of(context).api.rotateKey(_device.id);
       await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
       final result = await session.save();
       if (!result.ok && result.failure == SaveFailure.storage) {
         throw BleProtocolException(
-          'The monitor could not store the new key. Rotate again while connected.',
+          "The monitor couldn't save the new key. Replace it again while connected.",
         );
       }
-      _snack('Device key rotated');
+      _snack('Device key replaced');
     });
   }
 
-  Future<void> _showInfo() => _withDevice('Reading device info', (
+  Future<void> _showInfo() => _withDevice('Reading monitor details', (
     session,
   ) async {
     final info = await AppServices.of(context).ble.refreshInfo();
@@ -200,7 +201,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Firmware: ${info.firmwareVersion}'),
-            Text('Device id: ${info.deviceId}'),
+            Text('Device ID: ${info.deviceId}'),
             Text('MAC: ${info.mac}'),
             Text(
               'WiFi: ${info.wifiConnected ? 'connected to ${info.ssid} (${info.ip})' : 'disconnected'}',
@@ -228,7 +229,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       title: 'Factory reset the monitor?',
       message:
           'WiFi, location, credentials and Bluetooth pairings are erased from the monitor. '
-          'It stops uploading until it is set up again. The device stays in your account.',
+          "It stops uploading until it's set up again. It stays in your account.",
       confirmLabel: 'Reset',
       destructive: true,
     );
@@ -588,13 +589,13 @@ class _DeleteDialogState extends State<_DeleteDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Delete device?'),
+      title: const Text('Delete monitor?'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'This permanently deletes "${widget.name}" and all of its readings and logs.'
+            'This permanently deletes "${widget.name}" with its readings, logs and update history.'
             '${widget.connected ? ' The connected monitor is also factory reset.' : ''}',
           ),
           const SizedBox(height: 12),

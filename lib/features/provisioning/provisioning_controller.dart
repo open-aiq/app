@@ -119,8 +119,8 @@ class ProvisioningController extends ChangeNotifier {
             : ProvisioningStep.location;
         throw BleProtocolException(
           result.failure == SaveFailure.wifi
-              ? 'The device could not join that WiFi network. Check the password and that it is a 2.4 GHz network.'
-              : 'The device could not store the settings. Try again.',
+              ? "The monitor couldn't join that WiFi network. Check the password, and that it's a 2.4 GHz network."
+              : "The monitor couldn't save the settings. Try again.",
         );
       }
       ip = result.ip;
@@ -129,7 +129,7 @@ class ProvisioningController extends ChangeNotifier {
     if (saved) await _verifyOnline();
   }
 
-  /// Issues a fresh device key and stores it on the device (recovery when the
+  /// Issues a fresh device key and stores it on the monitor (recovery when the
   /// original key never reached it).
   Future<void> rotateAndResendKey() => _run(() async {
     final current = device;
@@ -138,7 +138,9 @@ class ProvisioningController extends ChangeNotifier {
     await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
     final result = await session.save();
     if (!result.ok && result.failure == SaveFailure.storage) {
-      throw BleProtocolException('The device could not store the new key.');
+      throw BleProtocolException(
+        "The monitor couldn't save the new key. Try again.",
+      );
     }
   });
 
@@ -196,10 +198,10 @@ class ProvisioningController extends ChangeNotifier {
       return false;
     } on TimeoutException {
       error =
-          'The device stopped responding. Make sure it is still in pairing mode.';
+          "The monitor stopped answering. Check it's still in pairing mode.";
       return false;
     } catch (e) {
-      error = 'Something went wrong: $e';
+      error = friendlyError(e);
       return false;
     } finally {
       busy = false;

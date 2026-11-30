@@ -100,9 +100,10 @@ class _DeviceListScreenState extends State<DeviceListScreen> {
       return KeyedSubtree(
         key: const ValueKey('error'),
         child: ErrorView(
+          title: 'Couldn’t load your monitors',
           message: error is ApiException
               ? error.message
-              : 'Could not load your monitors. Check your connection.',
+              : "The server didn't answer. Check your connection and try again.",
           onRetry: _load,
         ),
       );

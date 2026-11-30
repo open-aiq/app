@@ -72,7 +72,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final sent = await showActionDialog(
       context,
       title: 'Add an email address',
-      content: const Text('We’ll email you a code to check it’s yours.'),
+      content: const Text('A code goes to that address to check it’s yours.'),
       fields: const [
         AccountField(
           'Email address',
@@ -109,7 +109,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final verified = await showActionDialog(
       context,
       title: 'Check your email',
-      content: Text('Enter the 6-digit code we sent to $address.'),
+      content: Text('Enter the 6-digit code sent to $address.'),
       fields: const [
         AccountField(
           'Code',
@@ -180,7 +180,7 @@ class _AccountScreenState extends State<AccountScreen> {
       context,
       title: change ? 'Change your password' : 'Set a password',
       content: change
-          ? const Text('We’ll sign you out on your other devices.')
+          ? const Text('Your other devices get signed out.')
           : const Text('Then you can sign in with your email and password.'),
       fields: [
         if (change)

@@ -553,7 +553,7 @@ class _SignInScreenState extends State<SignInScreen> {
     if (!_resetCodeSent) {
       return [
         const _Title('Reset password'),
-        const _Message("We'll email you a code to set a new password."),
+        const _Message('A code goes to your email to set a new password.'),
         const SizedBox(height: _gap),
         _AuthField(
           controller: _email,
@@ -662,7 +662,7 @@ class _SignInScreenState extends State<SignInScreen> {
       clerk.Strategy.totp => 'Enter the code from your authenticator app.',
       clerk.Strategy.backupCode => 'Enter one of your backup codes.',
       _ when target != null => 'Enter the 6-digit code sent to $target.',
-      _ => 'Enter the 6-digit code we sent you.',
+      _ => 'Enter the 6-digit code you were sent.',
     };
   }
 

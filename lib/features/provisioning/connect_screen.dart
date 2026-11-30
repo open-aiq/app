@@ -82,7 +82,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       final found = await AccessorySetup.pick();
       if (found != null) await _connect(found);
     } catch (e) {
-      setState(() => _error = 'Could not show the accessory picker: $e');
+      setState(() => _error = "Couldn't open the accessory picker. Try again.");
     }
   }
 
@@ -111,7 +111,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _scan = BleScanner.scan().listen(
       (found) => setState(() => _found = found),
       onError: (Object e) => setState(() {
-        _error = e.toString();
+        _error = e is BleProtocolException
+            ? e.message
+            : "Couldn't scan for monitors. Try again.";
         _scanning = false;
       }),
       onDone: () => setState(() => _scanning = false),
@@ -138,8 +140,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
         await ble.disconnect();
         throw BleProtocolException(
           actual == null || actual.isEmpty
-              ? 'That monitor is not set up yet. Use "Add monitor" instead.'
-              : 'That is a different monitor ($actual).',
+              ? "That monitor isn't set up yet. Use \"Add monitor\" instead."
+              : "That's a different monitor ($actual).",
         );
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -149,7 +151,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           _connectingTo = null;
           _error = e is BleProtocolException
               ? e.message
-              : 'Could not connect. Make sure the monitor is still in pairing mode and that you entered the code shown on it.';
+              : "Couldn't connect. Check the monitor's still in pairing mode, and that you entered the code shown on it.";
         });
       }
     }

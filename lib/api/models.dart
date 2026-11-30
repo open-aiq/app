@@ -23,8 +23,6 @@ class OtaSummary {
   final int? progress;
 
   bool get needsAttention => status != 'up_to_date';
-  bool get inProgress =>
-      status == 'approved' || status == 'downloading' || status == 'installing';
 }
 
 class Device {
@@ -37,7 +35,6 @@ class Device {
     required this.isLocationPublic,
     this.firmwareVersion,
     this.ota,
-    this.createdAt,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -51,7 +48,6 @@ class Device {
     ota: json['ota'] is Map<String, dynamic>
         ? OtaSummary.fromJson(json['ota'] as Map<String, dynamic>)
         : null,
-    createdAt: _date(json['created_at']),
   );
 
   /// Internal UUID used in API paths.
@@ -65,7 +61,6 @@ class Device {
   final bool isLocationPublic;
   final String? firmwareVersion;
   final OtaSummary? ota;
-  final DateTime? createdAt;
 }
 
 /// Returned once by `POST /devices` and `POST /devices/{id}/rotate-key`.
@@ -147,23 +142,17 @@ class CurrentReading {
 }
 
 class HistoricalPoint {
-  const HistoricalPoint({
-    required this.timestamp,
-    required this.label,
-    required this.metrics,
-  });
+  const HistoricalPoint({required this.timestamp, required this.metrics});
 
   factory HistoricalPoint.fromJson(Map<String, dynamic> json) =>
       HistoricalPoint(
         timestamp: _date(json['timestamp']) ?? DateTime.now(),
-        label: json['label'] as String? ?? '',
         metrics: Metrics.fromJson(
           (json['metrics'] as Map?)?.cast<String, dynamic>() ?? const {},
         ),
       );
 
   final DateTime timestamp;
-  final String label;
   final Metrics metrics;
 }
 

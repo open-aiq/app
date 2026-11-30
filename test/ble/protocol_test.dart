@@ -164,7 +164,7 @@ void main() {
           isA<BleProtocolException>().having(
             (e) => e.message,
             'message',
-            contains('did not answer'),
+            contains("didn't answer"),
           ),
         ),
       );
@@ -206,9 +206,9 @@ void main() {
         session.expect('NOPE', (line) => line == 'NEVER'),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.unknownCommand}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.unknownCommand,
           ),
         ),
       );
@@ -221,9 +221,9 @@ void main() {
         session.setLocation(91, 67),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.invalidLat}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.invalidLat,
           ),
         ),
       );
@@ -231,9 +231,9 @@ void main() {
         session.setLocation(24.86, 181),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.invalidLon}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.invalidLon,
           ),
         ),
       );

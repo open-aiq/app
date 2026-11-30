@@ -110,7 +110,7 @@ class ClerkAccountActions extends AccountActions {
     final added = _user?.identifierFrom(email);
     if (added == null) {
       throw const AccountActionException(
-        'We couldn’t add that address. Check it and try again.',
+        'Couldn’t add that address. Check it and try again.',
       );
     }
     return added.id;
@@ -133,7 +133,7 @@ class ClerkAccountActions extends AccountActions {
     final strategy = clerk.Strategy.named('oauth_$provider');
     if (strategy == null || !strategy.isOauth) {
       throw AccountActionException(
-        'We can’t connect ${providerLabel(provider)} yet.',
+        '${providerLabel(provider)} can’t be connected yet.',
       );
     }
     // ssoConnect opens the provider in an in-app browser and links the
@@ -179,7 +179,7 @@ class ClerkAccountActions extends AccountActions {
       throw AccountActionException(e.message);
     } catch (_) {
       throw const AccountActionException(
-        'We couldn’t reach Open AIQ. Check your connection and try again.',
+        'Couldn’t reach Open AIQ. Check your connection and try again.',
       );
     }
     // The backend has already removed the Clerk user, so this clears the
