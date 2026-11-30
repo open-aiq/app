@@ -11,7 +11,7 @@
 
 import 'package:intl/intl.dart';
 
-import '../../api/models.dart';
+import '../api/models.dart';
 
 enum _Unit { hour, day, month }
 
