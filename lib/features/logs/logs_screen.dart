@@ -41,6 +41,9 @@ class _LogsViewState extends State<LogsView> {
   void initState() {
     super.initState();
     _scroll.addListener(() {
+      // After a failed page, wait for the retry tap instead of asking again
+      // on every scroll event.
+      if (_error != null && _pagingError) return;
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 300) {
         _loadMore();
       }

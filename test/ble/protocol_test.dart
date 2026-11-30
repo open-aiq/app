@@ -170,6 +170,37 @@ void main() {
       );
     });
 
+    group('when the link drops', () {
+      final disconnected = isA<BleProtocolException>().having(
+        (e) => e.message,
+        'message',
+        BleProtocolException.disconnected().message,
+      );
+
+      test('a waiting command fails right away, not at its timeout', () async {
+        device.dropOnNextCommand = true;
+        await expectLater(
+          session.ping().timeout(const Duration(seconds: 1)),
+          throwsA(disconnected),
+        );
+      });
+
+      test('a waiting block command fails right away', () async {
+        device.dropOnNextCommand = true;
+        await expectLater(
+          session.info().timeout(const Duration(seconds: 1)),
+          throwsA(disconnected),
+        );
+      });
+
+      test('later commands fail with the same message', () async {
+        device.drop();
+        await expectLater(session.ping(), throwsA(disconnected));
+        await expectLater(session.scanWifi(), throwsA(disconnected));
+        expect(device.received, isEmpty);
+      });
+    });
+
     test('an unknown command is refused right away', () async {
       await expectLater(
         session.expect('NOPE', (line) => line == 'NEVER'),

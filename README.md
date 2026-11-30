@@ -47,8 +47,8 @@ in the Clerk dashboard.
 - The protocol lives in [`lib/ble/protocol.dart`](lib/ble/protocol.dart) and
   must stay in sync with `device/src/ble/mod.rs`, `device/src/main.rs` and
   `device/README.md`.
-- The monitor only advertises in pairing mode: hold both buttons for 3 s, or
-  type `BTN:PAIR` in the serial monitor.
+- The monitor only advertises in pairing mode: hold the pair button for 3 s,
+  or type `BTN:PAIR` in the serial monitor. Pairing mode lasts 5 minutes.
 - Every command requires passkey pairing. The 6-digit code is shown on the
   monitor's screen and in its serial log.
 - **iOS 18+** uses AccessorySetupKit (`ios/Runner/AppDelegate.swift`, channel

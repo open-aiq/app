@@ -167,7 +167,7 @@ class _FirmwareSectionState extends State<FirmwareSection> {
                   ? 'Installed firmware'
                   : 'Firmware ${state.currentVersion}',
               subtitle: state.currentVersion == null
-                  ? "This firmware can't update over the air"
+                  ? 'Version shows after its first upload'
                   : upToDate
                   ? 'Up to date'
                   : null,
