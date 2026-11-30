@@ -52,6 +52,9 @@ in the Clerk dashboard.
   or type `BTN:PAIR` in the serial monitor. Pairing mode lasts 5 minutes.
 - Every command requires passkey pairing. The 6-digit code is shown on the
   monitor's screen and in its serial log.
+- One connection is shared by the monitor's screens (Live, Settings,
+  firmware). It closes when you leave the monitor or the add-monitor wizard
+  (`BleLease` in [`lib/ble/connection_manager.dart`](lib/ble/connection_manager.dart)).
 - **iOS 18+** uses AccessorySetupKit (`ios/Runner/AppDelegate.swift`, channel
   `org.openaiq/accessory_setup`). A system sheet picks the monitor, so there is
   no general Bluetooth permission prompt. Earlier iOS versions and Android use a

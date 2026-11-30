@@ -11,9 +11,11 @@ import '../../errors.dart';
 import '../../ble/connection_manager.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
+import '../firmware/firmware_screen.dart' show OtaPoller, OtaState;
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/keep_last.dart';
 import '../../widgets/monitor_illustration.dart';
+import '../../widgets/poller.dart';
 import '../../widgets/ota_badge.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/soft_card.dart';
@@ -56,24 +58,39 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
 
   /// The latest reading, shared by the top bar's status and the Overview tab.
   final _current = KeepLast<CurrentReading?>();
-  Timer? _refresh;
+
+  // Monitors upload every 10 minutes; refreshing every minute is plenty.
+  late final _currentPoller = Poller(
+    interval: const Duration(minutes: 1),
+    onTick: _loadCurrent,
+  );
+
+  /// Firmware state, shared by the top bar's badge, the Settings tab's dot
+  /// and the Firmware section, so an update's progress shows everywhere.
+  late final _ota = OtaState(
+    api: AppServices.of(context).api,
+    deviceId: widget.device.id,
+  );
+  late final _otaPoller = OtaPoller(_ota);
+
+  /// Keeps Bluetooth connected while this monitor is open (Live, Settings);
+  /// leaving it disconnects.
+  BleLease? _lease;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_refresh == null) {
-      _loadCurrent();
-      // Devices upload every 10 minutes; refreshing every minute is plenty.
-      _refresh = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => _loadCurrent(),
-      );
-    }
+    _lease ??= AppServices.of(context).ble.lease();
+    _currentPoller.watch(context);
+    _otaPoller.watch(context);
   }
 
   @override
   void dispose() {
-    _refresh?.cancel();
+    _lease?.release();
+    _currentPoller.dispose();
+    _otaPoller.dispose();
+    _ota.dispose();
     _current.dispose();
     super.dispose();
   }
@@ -113,26 +130,29 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     DeviceTab.logs => LogsView(device: _device),
     DeviceTab.settings => DeviceSettingsView(
       device: _device,
+      ota: _ota,
       onChanged: (device) => setState(() => _device = device),
       onDeleted: () => Navigator.of(context).pop(),
     ),
   };
 
+  /// The latest firmware state once loaded, else the list's summary.
+  OtaSummary? get _otaSummary => _ota.hasData ? _ota.summary : _device.ota;
+
   @override
   Widget build(BuildContext context) {
-    final ota = _device.ota;
     return Scaffold(
       appBar: PreferredSize(
         preferredSize: const AiqAppBar(title: '').preferredSize,
         child: ListenableBuilder(
-          listenable: _current,
+          listenable: Listenable.merge([_current, _ota]),
           builder: (context, _) => AiqAppBar(
             title: _device.name,
             subtitle: _status,
             chip: _tab == DeviceTab.settings
                 ? null
                 : OtaBadge(
-                    summary: ota,
+                    summary: _otaSummary,
                     onTap: () => _select(DeviceTab.settings),
                   ),
           ),
@@ -147,38 +167,43 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                 : const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab.index,
-        onDestinationSelected: (index) => _select(DeviceTab.values[index]),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Overview',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.bluetooth),
-            selectedIcon: Icon(Icons.bluetooth_connected),
-            label: 'Live',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Logs',
-          ),
-          NavigationDestination(
-            // A waiting firmware update shows as a dot on Settings.
-            icon: Badge(
-              isLabelVisible: ota?.needsAttention ?? false,
-              child: const Icon(Icons.tune_outlined),
-            ),
-            selectedIcon: const Icon(Icons.tune),
-            label: 'Settings',
-          ),
-        ],
+      bottomNavigationBar: ListenableBuilder(
+        listenable: _ota,
+        builder: (context, _) => _navigationBar(),
       ),
     );
   }
+
+  Widget _navigationBar() => NavigationBar(
+    selectedIndex: _tab.index,
+    onDestinationSelected: (index) => _select(DeviceTab.values[index]),
+    destinations: [
+      const NavigationDestination(
+        icon: Icon(Icons.insights_outlined),
+        selectedIcon: Icon(Icons.insights),
+        label: 'Overview',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.bluetooth),
+        selectedIcon: Icon(Icons.bluetooth_connected),
+        label: 'Live',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.receipt_long_outlined),
+        selectedIcon: Icon(Icons.receipt_long),
+        label: 'Logs',
+      ),
+      NavigationDestination(
+        // A waiting firmware update shows as a dot on Settings.
+        icon: Badge(
+          isLabelVisible: _otaSummary?.needsAttention ?? false,
+          child: const Icon(Icons.tune_outlined),
+        ),
+        selectedIcon: const Icon(Icons.tune),
+        label: 'Settings',
+      ),
+    ],
+  );
 }
 
 class _OnlineTab extends StatefulWidget {
@@ -213,9 +238,12 @@ class _OnlineTabState extends State<_OnlineTab>
   /// what's shown. Refreshed together on each poll.
   final _history = KeepLast<Map<String, List<HistoricalPoint>>>();
   String _timeline = 'daily';
-  Timer? _poll;
 
-  bool _started = false;
+  /// Pauses while another tab is showing.
+  late final _poller = Poller(
+    interval: const Duration(minutes: 1),
+    onTick: _loadHistory,
+  );
 
   @override
   bool get wantKeepAlive => true;
@@ -223,16 +251,12 @@ class _OnlineTabState extends State<_OnlineTab>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _loadHistory();
-      _poll = Timer.periodic(const Duration(minutes: 1), (_) => _loadHistory());
-    }
+    _poller.watch(context);
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poller.dispose();
     _history.dispose();
     super.dispose();
   }

@@ -8,9 +8,10 @@ import '../../services.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
 import '../../widgets/status_pill.dart';
-import '../firmware/firmware_screen.dart' show FirmwareSection;
+import '../firmware/firmware_screen.dart' show FirmwareSection, OtaState;
 import '../provisioning/connect_screen.dart';
 import '../provisioning/provisioning_screen.dart' show currentPosition;
+import 'monitor_maintenance.dart';
 import '../../tokens.g.dart';
 import '../../theme.dart';
 
@@ -22,11 +23,15 @@ class DeviceSettingsView extends StatefulWidget {
   const DeviceSettingsView({
     super.key,
     required this.device,
+    this.ota,
     required this.onChanged,
     required this.onDeleted,
   });
 
   final Device device;
+
+  /// The monitor screen's firmware state; see [FirmwareSection.ota].
+  final OtaState? ota;
 
   /// Called with the saved device after a successful save.
   final ValueChanged<Device> onChanged;
@@ -133,18 +138,8 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     }
   }
 
-  Future<void> _saveOnDevice(AiqSession session) async {
-    final ble = AppServices.of(context).ble;
-    final result = await session.save();
-    if (!result.ok) {
-      throw BleProtocolException(
-        result.failure == SaveFailure.wifi
-            ? "Saved, but the monitor couldn't join WiFi. Check the network and password."
-            : "The monitor couldn't save the settings. Try again.",
-      );
-    }
-    await ble.refreshInfo();
-  }
+  MonitorMaintenance _maintenance(AiqSession session) =>
+      MonitorMaintenance(session: session, api: AppServices.of(context).api);
 
   Future<void> _changeWifi() => _withDevice('Changing WiFi', (session) async {
     final networks = await session.scanWifi();
@@ -154,21 +149,24 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       isScrollControlled: true,
       builder: (_) => _WifiSheet(networks: networks),
     );
-    if (choice == null) return;
-    await session.setWifi(choice.$1, choice.$2);
-    await _saveOnDevice(session);
+    if (choice == null || !mounted) return;
+    final ble = AppServices.of(context).ble;
+    await _maintenance(session).setWifi(choice.$1, choice.$2);
+    await ble.refreshInfo();
     _snack('Monitor joined ${choice.$1}');
   });
 
   Future<void> _updateLocation() =>
       _withDevice('Updating location', (session) async {
+        final maintenance = _maintenance(session);
+        final ble = AppServices.of(context).ble;
         final position = await currentPosition();
-        await session.setLocation(position.latitude, position.longitude);
-        await _saveOnDevice(session);
+        await maintenance.setLocation(position.latitude, position.longitude);
+        await ble.refreshInfo();
         _snack('Location updated');
       });
 
-  Future<void> _rotateKey() async {
+  Future<void> _replaceKey() async {
     final confirmed = await confirmDialog(
       context,
       title: 'Replace device key?',
@@ -178,15 +176,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     );
     if (!confirmed || !mounted) return;
     await _withDevice('Replacing the key', (session) async {
-      // Only replace the key while connected, so the monitor receives the new key right away.
-      final rotated = await AppServices.of(context).api.rotateKey(_device.id);
-      await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
-      final result = await session.save();
-      if (!result.ok && result.failure == SaveFailure.storage) {
-        throw BleProtocolException(
-          "The monitor couldn't save the new key. Replace it again while connected.",
-        );
-      }
+      await _maintenance(session).replaceKey(_device.id);
       _snack('Device key replaced');
     });
   }
@@ -347,7 +337,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                 : const SizedBox(width: double.infinity),
           ),
           const SectionLabel('Firmware'),
-          FirmwareSection(device: _device),
+          FirmwareSection(device: _device, ota: widget.ota),
           SectionLabel(
             'On the monitor',
             trailing: ListenableBuilder(
@@ -394,7 +384,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                 icon: const Icon(Icons.key_outlined),
                 title: 'Replace device key',
                 subtitle: 'The old key stops working right away',
-                onTap: _rotateKey,
+                onTap: _replaceKey,
                 enabled: idle,
               ),
               SectionRow(

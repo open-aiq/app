@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:app/api/api_client.dart';
+import 'package:app/api/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -55,7 +56,7 @@ void main() {
     });
     final devices = await api.listDevices();
     expect(requests.single.headers['Authorization'], 'Bearer jwt-token');
-    expect(devices.first.ota!.status, 'update_available');
+    expect(devices.first.ota!.status, OtaStatus.updateAvailable);
     expect(devices.first.ota!.needsAttention, isTrue);
     expect(devices.last.ota, isNull);
     expect(devices.last.firmwareVersion, isNull);
@@ -214,5 +215,57 @@ void main() {
       failing.deleteAccount(),
       throwsA(isA<ApiException>().having((e) => e.status, 'status', 502)),
     );
+  });
+
+  group('DeviceOta.summary matches the backend badge', () {
+    const release = FirmwareRelease(
+      id: 'rel_1',
+      version: '0.5.0',
+      size: 1,
+      notes: '',
+    );
+    OtaJob job(OtaStatus status, {String version = '0.5.0'}) =>
+        OtaJob(id: 'job_1', version: version, status: status, progress: 40);
+
+    test('no version yet: no badge', () {
+      expect(const DeviceOta().summary, isNull);
+    });
+    test('nothing newer: up to date', () {
+      expect(
+        const DeviceOta(currentVersion: '0.5.0').summary!.status,
+        OtaStatus.upToDate,
+      );
+    });
+    test('a newer release: update available', () {
+      final summary = const DeviceOta(
+        currentVersion: '0.4.0',
+        available: release,
+      ).summary!;
+      expect(summary.status, OtaStatus.updateAvailable);
+      expect(summary.version, '0.5.0');
+    });
+    test('an active job shows its progress', () {
+      final summary = DeviceOta(
+        currentVersion: '0.4.0',
+        available: release,
+        job: job(OtaStatus.downloading),
+      ).summary!;
+      expect(summary.status, OtaStatus.downloading);
+      expect(summary.progress, 40);
+    });
+    test('a failed job for the newest release: failed', () {
+      expect(
+        DeviceOta(
+          currentVersion: '0.4.0',
+          available: release,
+          job: job(OtaStatus.failed),
+        ).summary!.status,
+        OtaStatus.failed,
+      );
+    });
+    test('unknown statuses parse as unknown', () {
+      expect(OtaStatus.parse('rebooting'), OtaStatus.unknown);
+      expect(OtaStatus.parse(''), OtaStatus.unknown);
+    });
   });
 }

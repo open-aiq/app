@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../errors.dart';
+import '../../ble/connection_manager.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
@@ -24,9 +25,13 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
   ProvisioningController? _controller;
   bool _connecting = true;
 
+  /// Keeps Bluetooth connected for the wizard; leaving it disconnects.
+  BleLease? _lease;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _lease ??= AppServices.of(context).ble.lease();
     if (_controller == null && _connecting) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connect());
     }
@@ -54,6 +59,7 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
   @override
   void dispose() {
     _controller?.dispose();
+    _lease?.release();
     super.dispose();
   }
 
