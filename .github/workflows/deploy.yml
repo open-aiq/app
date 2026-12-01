@@ -1,0 +1,35 @@
+# Deploy a published release with `make cd:deploy` (deploy_release in
+# scripts/release.config.sh). The app has nothing to deploy: the published
+# GitHub release with its signed APK is the delivery, so this only records
+# the release in the production environment.
+#
+# release.yml calls this after a release PR merges into deploy.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Published release
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: make cd:deploy tag="$TAG"
