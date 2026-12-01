@@ -131,7 +131,7 @@ class BleScanner {
           .timeout(
             const Duration(seconds: 5),
             onTimeout: () => throw BleProtocolException(
-              'Turn on Bluetooth to find the device.',
+              'Turn on Bluetooth to find the monitor.',
             ),
           );
     }

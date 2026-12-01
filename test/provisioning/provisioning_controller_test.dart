@@ -173,7 +173,7 @@ void main() {
     await controller.submitWifi('Home', 'wrong');
     await controller.submitLocation();
     expect(controller.step, ProvisioningStep.wifi);
-    expect(controller.error, contains('could not join'));
+    expect(controller.error, contains("couldn't join"));
     expect(
       device.received.where((line) => line.startsWith(Setter.latitude)),
       isEmpty,

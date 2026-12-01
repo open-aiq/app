@@ -113,8 +113,7 @@ clean:
 	$(FLUTTER) clean
 	rm -rf $(DIST)/
 
-##.
-## release: Verify, bump, tag, build the APK, and publish — make release [version=major|minor|patch|1.2.3|1.2.3-rc.1]
+## release: Verify, build the APK, bump, tag, and publish — make release [version=major|minor|patch|1.2.3|1.2.3-rc.1]
 release:
 	@RELEASE_BRANCH="$(RELEASE_BRANCH)" RELEASE_VERSION="$(version)" DIST="$(DIST)" FLUTTER="$(FLUTTER)" \
 		bash scripts/release.sh

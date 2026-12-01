@@ -201,7 +201,7 @@ class _RegisterStepState extends State<_RegisterStep> {
         title: 'Name your monitor',
         subtitle: controller.registeredElsewhere
             ? "This monitor was set up on another account (${controller.info?.deviceId}). Adding it here gives it fresh credentials for yours."
-            : "We'll add it to your account and give it its own credentials.",
+            : "It'll be added to your account with its own credentials.",
         children: [
           SectionCard(
             children: [
@@ -456,7 +456,9 @@ class _LocationStepState extends State<_LocationStep> {
       _lat.text = position.latitude.toStringAsFixed(6);
       _lon.text = position.longitude.toStringAsFixed(6);
     } catch (e) {
-      _locationError = e.toString();
+      _locationError = e is BleProtocolException
+          ? e.message
+          : "Couldn't get this phone's location. Enter the coordinates instead.";
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -540,7 +542,7 @@ class _VerifyStep extends StatelessWidget {
   /// What to say while waiting, calmer the longer it takes.
   String get _waitingMessage {
     if (controller.serverUnreachable) {
-      return "We can't reach the server right now, so we're still trying. "
+      return "The server isn't reachable right now. The app keeps trying. "
           "Check this phone's connection. Your monitor carries on by itself.";
     }
     if (controller.verifyElapsed >= const Duration(minutes: 2)) {
@@ -563,7 +565,7 @@ class _VerifyStep extends StatelessWidget {
     return _StepScaffold(
       title: 'Still waiting for the monitor',
       subtitle: controller.serverUnreachable
-          ? "We couldn't reach the server to check for a reading. "
+          ? "The server wasn't reachable to check for a reading. "
                 "Check this phone's connection, then keep waiting. "
                 "Your monitor may already be uploading."
           : 'The monitor joined WiFi$ip, but no reading has arrived yet. '

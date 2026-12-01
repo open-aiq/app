@@ -51,13 +51,13 @@ class BleLineTransport implements LineTransport {
       final service = services.firstWhere(
         (service) => service.uuid == Guid(nusServiceUuid),
         orElse: () =>
-            throw BleProtocolException('This is not an Open AIQ device.'),
+            throw BleProtocolException("That isn't an Open AIQ monitor."),
       );
       BluetoothCharacteristic characteristic(String uuid) =>
           service.characteristics.firstWhere(
             (c) => c.uuid == Guid(uuid),
             orElse: () => throw BleProtocolException(
-              'The device firmware is not compatible.',
+              "This monitor's firmware doesn't work with the app.",
             ),
           );
       final rx = characteristic(nusRxUuid);

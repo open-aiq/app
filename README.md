@@ -4,15 +4,16 @@ Flutter companion app for Open AIQ air monitors (ESP32-S3 Rust firmware).
 
 - **Sign in** with the same Clerk account as the web dashboard.
 - **Add a monitor over Bluetooth.** Pair with a passkey, register it in your
-  account if it is new (the device key goes straight to the monitor), send WiFi
-  and the phone's location, then wait for the first reading online. That can
-  take 3 to 5 minutes, because the monitor samples the air first.
+  account if it's new (the device key goes straight to the monitor), send WiFi
+  and the phone's location, then wait for the first reading online. That's
+  usually within a minute or two, and up to about 5 minutes, because the
+  monitor samples the air first.
 - **Live readings.** Over BLE, temperature and humidity refresh every 20 s.
   Particles and AQI change every 5 minutes, because the monitor rests its
-  particle sensor between 60 s sampling bursts. The online view sits alongside
+  particle sensor between 60 s sampling bursts. The Overview tab sits alongside
   (last-hour average, history chart).
-- **Every portal setting.** Name, outdoor, public, location sharing, rotate key
-  (re-provisioned in the same step) and delete. Settings stored on the monitor
+- **Every dashboard setting.** Name, outdoor, public, location sharing, replace
+  the device key (sent to the monitor in the same step) and delete. Settings stored on the monitor
   itself: WiFi, location, details and factory reset.
 - **Firmware updates.** An "Update available" badge, owner approval, and
   progress while the monitor downloads and installs.
@@ -76,6 +77,10 @@ make build:apk             # release APK; ENV=local builds against the local bac
 make build:ios             # unsigned iOS build
 ```
 
+The tests run the protocol, the API client and the provisioning wizard against
+an in-memory monitor emulator ([`test/support/fake_device.dart`](test/support/fake_device.dart))
+and a mocked HTTP backend.
+
 ## Releases
 
 Releases follow the other Open AIQ repositories: SemVer tags with a `v` prefix,
@@ -87,10 +92,13 @@ make release version=minor
 make release version=1.2.0-rc.1
 ```
 
-`scripts/release.sh` verifies the app, builds the signed APK into `dist/` with a
-`SHA256SUMS` file, sets `version:` in `pubspec.yaml`, commits "Release vX.Y.Z",
-tags it, pushes branch and tag together, and creates the GitHub release with
-the APK attached. The build number (Android `versionCode`, iOS
+`scripts/release.sh` checks that a new major or minor version is registered in
+the docs' `src/data/versions.json`, verifies the app, sets `appVersion` in
+`lib/config.dart` (shown on the Settings screen), builds the signed APK into
+`dist/` with a `SHA256SUMS` file, sets `version:` in `pubspec.yaml`, commits
+"Release vX.Y.Z", tags it, pushes branch and tag together, and creates the
+GitHub release with the APK attached. Then it starts the docs deploy, so the
+release shows on docs.air-iq.net. The build number (Android `versionCode`, iOS
 `CFBundleVersion`) is derived from the version: `1.2.3` becomes `10203`.
 
 ### Android signing
@@ -106,11 +114,7 @@ cp android/key.properties.example android/key.properties   # then fill in path a
 `android/key.properties` and keystores are git-ignored. Without them, local
 release builds fall back to the debug key and `make release` refuses to run.
 
-The tests run the protocol, the API client and the provisioning wizard against
-an in-memory device emulator ([`test/support/fake_device.dart`](test/support/fake_device.dart))
-and a mocked HTTP backend.
-
-### Look and feel
+## Look and feel
 
 Colors, radii, motion and AQI bands come from the shared design tokens in
 `docs/src/data/tokens.json`. Change them there and run `make tokens:sync` in
@@ -118,7 +122,7 @@ Colors, radii, motion and AQI bands come from the shared design tokens in
 page is the spec for the monitor card, the view inside a monitor and the shared
 states. `make gallery` shows the app's versions so you can compare them.
 
-### Gallery and prototype
+## Gallery and prototype
 
 `make gallery` runs [`lib/main_gallery.dart`](lib/main_gallery.dart) with no
 sign-in or network. It opens on the component gallery, and it can also open the
@@ -149,7 +153,7 @@ The keys live in `galleryScreens` in
 Screen picker (`frontend/prototype/index.html`) uses the same keys, so change
 them together.
 
-### Layout
+## Layout
 
 ```text
 lib/
@@ -158,7 +162,7 @@ lib/
   features/       account, auth, devices, device_detail (online + live), provisioning, settings, firmware, logs
   gallery/        Mock-data gallery and prototype screens for `make gallery`
   widgets/        Monitor card, AQI tiles, OTA badge, loading/empty/error states
-  aqi.dart        US EPA bands, from the shared design tokens
+  aqi.dart        US EPA breakpoints, with Open AIQ's band names, from the shared design tokens
   theme.dart      Sand & Sage theme, built from tokens.g.dart
   tokens.g.dart   Generated from docs/src/data/tokens.json; don't edit
 ```

@@ -422,7 +422,7 @@ class _CurrentSkeleton extends StatelessWidget {
 
 String _message(Object? error) => error is ApiException
     ? error.message
-    : 'Could not load data. Check your connection.';
+    : "Couldn't load data. Check your connection.";
 
 class _AqiChart extends StatelessWidget {
   const _AqiChart({super.key, required this.slots});
@@ -645,7 +645,10 @@ class _LiveTabState extends State<_LiveTab> with AutomaticKeepAliveClientMixin {
     } on BleProtocolException catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = 'Live readings failed: $e';
+      _error = friendlyError(
+        e,
+        fallback: "Couldn't start live readings. Try again.",
+      );
     } finally {
       if (mounted) setState(() => _starting = false);
     }

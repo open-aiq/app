@@ -46,7 +46,6 @@ class ApiException implements Exception {
 
   bool get isNoReadings => type?.endsWith('#no-readings') ?? false;
   bool get isNotFound => status == 404 && !isNoReadings;
-  bool get isUnauthorized => status == 401;
   bool get isConflict => status == 409;
 
   /// Message suitable for showing to the user.

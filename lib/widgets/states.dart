@@ -3,14 +3,17 @@ import 'package:intl/intl.dart';
 import '../tokens.g.dart';
 
 class ErrorView extends StatelessWidget {
-  const ErrorView({super.key, required this.message, this.onRetry});
+  const ErrorView({super.key, this.title, required this.message, this.onRetry});
 
+  /// A short headline, with [message] below it as the explanation.
+  final String? title;
   final String message;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -21,7 +24,23 @@ class ErrorView extends StatelessWidget {
             children: [
               Icon(Icons.error_outline, color: scheme.error, size: 40),
               const SizedBox(height: 12),
-              Text(message, textAlign: TextAlign.center),
+              if (title != null) ...[
+                Text(
+                  title!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: title == null
+                    ? null
+                    : theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+              ),
               if (onRetry != null) ...[
                 const SizedBox(height: 12),
                 FilledButton.tonal(
@@ -263,7 +282,7 @@ class QuietNote extends StatelessWidget {
     final text =
         message ??
         (updatedAt == null
-            ? "Couldn't refresh. Showing the last data we had."
+            ? "Couldn't refresh. Showing the last data loaded."
             : "Couldn't refresh. Showing data from "
                   '${DateFormat.jm().format(updatedAt!)}.');
     return Semantics(

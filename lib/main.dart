@@ -177,9 +177,9 @@ class _MissingConfigScreen extends StatelessWidget {
           padding: EdgeInsets.all(24),
           child: Center(
             child: Text(
-              'CLERK_PUBLISHABLE_KEY is not set.\n\n'
-              'Run with --dart-define=CLERK_PUBLISHABLE_KEY=pk_... '
-              '(see app/README.md).',
+              "CLERK_PUBLISHABLE_KEY isn't set.\n\n"
+              'Run the app with `make dev` or `make dev:prod`, which pass '
+              'it with --dart-define-from-file (see app/README.md).',
               textAlign: TextAlign.center,
             ),
           ),

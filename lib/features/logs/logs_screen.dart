@@ -103,7 +103,7 @@ class _LogsViewState extends State<LogsView> {
     } on ApiException catch (e) {
       error = e.message;
     } catch (_) {
-      error = 'Could not load logs. Check your connection.';
+      error = "Couldn't load logs. Check your connection.";
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
