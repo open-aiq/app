@@ -20,13 +20,25 @@ class FakeDevice implements LineTransport {
   /// Takes commands but never answers, like a monitor that went out of range.
   bool silent = false;
 
+  /// Drops the link when it receives the next command, before answering.
+  bool dropOnNextCommand = false;
+
+  /// Whether the link has dropped; see [drop].
+  bool get dropped => _out.isClosed;
+
   /// Saved (NVS) copies, updated on SAVE.
   Map<String, String> saved = {};
 
   @override
   Stream<String> get lines => _out.stream;
 
-  void _send(String line) => scheduleMicrotask(() => _out.add(line));
+  void _send(String line) => scheduleMicrotask(() {
+    if (!_out.isClosed) _out.add(line);
+  });
+
+  /// Drops the link the way BleLineTransport reports it: the line stream
+  /// ends, and later writes fail.
+  void drop() => _out.close();
 
   /// `OK: <KEY> set to <value>`, as the firmware answers a setter.
   static String _okSet(String key, String value) =>
@@ -53,7 +65,13 @@ class FakeDevice implements LineTransport {
 
   @override
   Future<void> writeLine(String line) async {
+    if (dropped) throw BleProtocolException.disconnected();
     received.add(line);
+    if (dropOnNextCommand) {
+      dropOnNextCommand = false;
+      drop();
+      return;
+    }
     if (silent) return;
     switch (line) {
       case Command.ping:

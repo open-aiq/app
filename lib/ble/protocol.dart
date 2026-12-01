@@ -137,6 +137,10 @@ abstract final class DeviceErrorCode {
 class BleProtocolException implements Exception {
   BleProtocolException(this.message);
 
+  /// The link dropped mid-command: the reply stream ended or a write failed.
+  BleProtocolException.disconnected()
+    : message = "The monitor disconnected. Move closer and try again.";
+
   final String message;
 
   @override
@@ -366,6 +370,9 @@ String setter(String key, String value) {
 
 /// A bidirectional line channel to one device (implemented over BLE in
 /// ble_transport.dart; faked in tests).
+///
+/// [lines] closes when the link drops, and [writeLine] throws
+/// [BleProtocolException.disconnected] once it has.
 abstract class LineTransport {
   Stream<String> get lines;
   Future<void> writeLine(String line);
@@ -402,18 +409,21 @@ class AiqSession {
   }) => _serial(() async {
     final reply = transport.lines
         .firstWhere((line) => matches(line) || line.startsWith(errorPrefix))
+        // The stream ended before an answer: the link dropped.
+        .catchError(
+          (Object _) => throw BleProtocolException.disconnected(),
+          test: (error) => error is StateError,
+        )
         .timeout(
           timeout,
           onTimeout: () => throw BleProtocolException(
             'The device did not answer "$command".',
           ),
         );
-    try {
-      await transport.writeLine(command);
-    } catch (_) {
-      reply.ignore();
-      rethrow;
-    }
+    // The reply can fail (link dropped) while the write is still going;
+    // that's reported when it's awaited below, not as an uncaught error.
+    reply.ignore();
+    await transport.writeLine(command);
     final line = await reply;
     if (line.startsWith(errorPrefix)) {
       throw BleProtocolException('Device error: ${_value(line)}');
@@ -431,16 +441,24 @@ class AiqSession {
     final lines = <String>[];
     var inside = false;
     final done = Completer<List<String>>();
-    final subscription = transport.lines.listen((line) {
-      if (line == begin) {
-        inside = true;
-      } else if (line == end && inside) {
-        if (!done.isCompleted) done.complete(lines);
-      } else if (inside) {
-        lines.add(line);
-      }
-    });
+    final subscription = transport.lines.listen(
+      (line) {
+        if (line == begin) {
+          inside = true;
+        } else if (line == end && inside) {
+          if (!done.isCompleted) done.complete(lines);
+        } else if (inside) {
+          lines.add(line);
+        }
+      },
+      onDone: () {
+        if (!done.isCompleted) {
+          done.completeError(BleProtocolException.disconnected());
+        }
+      },
+    );
     try {
+      done.future.ignore();
       await transport.writeLine(command);
       return await done.future.timeout(
         timeout,
