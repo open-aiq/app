@@ -1,48 +1,105 @@
 #!/usr/bin/env bash
-# Bump the pubspec version, build the signed release APK, push the release
-# commit and tag, and publish a GitHub release with the APK attached.
+#
+# release.sh — cut a release branch, tag and draft GitHub release.
+#
+# usage: make release version=<major|minor|patch|x.y.z> info="<1-3 words>" [commit=<sha>]
+#
+# Branches: work lands on main through PRs. A release is a release/vX.Y.Z
+# branch made from any commit on main (not only the newest). Merging its PR
+# into deploy is what ships it.
+#
+#   1. Preflight (read-only): you're on main, the commit is on origin/main and
+#      holds everything already on deploy, the version is new and higher, and
+#      its major.minor is in the docs version registry.
+#   2. A temporary worktree at the commit, on a new release/vX.Y.Z branch, with
+#      origin/deploy merged in so the release PR merges cleanly. Your checkout
+#      and its uncommitted work are never touched.
+#   3. The version is set, then `make ci` (the same checks as PRs into main)
+#      and the build run in the worktree.
+#   4. One commit "Release vX.Y.Z: <info>" and an annotated tag vX.Y.Z.
+#   5. Branch and tag are pushed together, then a draft GitHub release gets the
+#      artifacts. Actions opens the PR into deploy; merging it publishes the
+#      release and deploys it (`make cd:*`, scripts/cd.sh).
+#
+# DRY_RUN=1 stops after step 4 and deletes the branch and tag again.
+#
+# Per-repo settings and build steps live in scripts/release.config.sh. This
+# file is shared by the backend, frontend, app, device and hardware
+# repositories; keep the copies identical.
+#
 set -euo pipefail
 
 RELEASE_BRANCH="${RELEASE_BRANCH:-main}"
-DIST="${DIST:-dist}"
-FLUTTER="${FLUTTER:-flutter}"
-ENV_FILE="env/production.json"
+DEPLOY_BRANCH="${DEPLOY_BRANCH:-deploy}"
+REMOTE="${REMOTE:-origin}"
+DRY_RUN="${DRY_RUN:-0}"
 
 die() {
 	echo "error: $*" >&2
 	exit 1
 }
 
+checksums() {
+	(
+		cd "$1"
+		if command -v shasum >/dev/null 2>&1; then
+			shasum -a 256 -- * >SHA256SUMS
+		else
+			sha256sum -- * >SHA256SUMS
+		fi
+	)
+}
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+# Defaults; scripts/release.config.sh overrides what it needs.
+COMPONENT=""
+VERSION_FILES=""
+preflight_extra() { :; }
+prepare_worktree() { :; }
+bump_version() { :; }
+build_artifacts() { die "build_artifacts is not defined in scripts/release.config.sh"; }
+# shellcheck source=/dev/null
+. scripts/release.config.sh
+[ -n "$COMPONENT" ] || die "COMPONENT is not set in scripts/release.config.sh"
+
+# --- 1 · Preflight -----------------------------------------------------------
+
 command -v gh >/dev/null 2>&1 || die "gh CLI not found: https://cli.github.com"
 gh auth status >/dev/null 2>&1 || die "gh not authenticated. Run: gh auth login"
-[ -f android/key.properties ] ||
-	die "android/key.properties is missing; run 'make keystore' and see android/key.properties.example"
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
 [ "$branch" = "$RELEASE_BRANCH" ] ||
-	die "releases must be cut from '$RELEASE_BRANCH' (you are on '$branch')"
+	die "run releases from '$RELEASE_BRANCH' (you are on '$branch')"
 
-git diff-index --quiet HEAD -- ||
-	die "working tree is dirty; commit or stash changes first"
+echo "==> Fetching $REMOTE"
+git fetch --quiet --tags "$REMOTE" "$RELEASE_BRANCH" "$DEPLOY_BRANCH" ||
+	die "could not fetch $REMOTE/$RELEASE_BRANCH and $REMOTE/$DEPLOY_BRANCH. If there's no $DEPLOY_BRANCH branch yet, create it from the last release tag: git push $REMOTE <last tag>^{commit}:refs/heads/$DEPLOY_BRANCH"
+main_ref="$REMOTE/$RELEASE_BRANCH"
+deploy_ref="$REMOTE/$DEPLOY_BRANCH"
 
-# pubspec.yaml holds "version: <semver>+<build number>".
-pubspec_version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)"
-[ -n "$pubspec_version" ] || die "no version line in pubspec.yaml"
-current="v${pubspec_version%%+*}"
-choice="${1:-${RELEASE_VERSION:-}}"
+commit="$(git rev-parse --verify --quiet "${RELEASE_COMMIT:-HEAD}^{commit}")" ||
+	die "'${RELEASE_COMMIT}' is not a commit"
+git merge-base --is-ancestor "$commit" "$main_ref" ||
+	die "commit ${commit:0:12} isn't on $main_ref yet; merge its PR (or push it) first"
+
+# Everything already shipped must be in the release, so deploy never goes back.
+shipped="$(git merge-base "$deploy_ref" "$main_ref")"
+git merge-base --is-ancestor "$shipped" "$commit" ||
+	die "commit ${commit:0:12} is older than what's on $DEPLOY_BRANCH (${shipped:0:12}); pick a newer commit"
+
+# The newest stable tag is the base for major/minor/patch bumps.
+latest="$(git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+latest="${latest:-v0.0.0}"
+choice="${RELEASE_VERSION:-}"
 if [ -z "$choice" ]; then
-	read -rp "Current version: $current
+	read -rp "Latest release: $latest
 Bump type or version [major/minor/patch/x.y.z]: " choice
 fi
-
 case "$choice" in
 	major | minor | patch)
-		version="${current#v}"
-		major="${version%%.*}"
-		rest="${version#*.}"
-		minor="${rest%%.*}"
-		patch="${rest#*.}"
-		patch="${patch%%-*}"
+		IFS=. read -r major minor patch <<<"${latest#v}"
 		case "$choice" in
 			major) major=$((major + 1)); minor=0; patch=0 ;;
 			minor) minor=$((minor + 1)); patch=0 ;;
@@ -56,78 +113,149 @@ case "$choice" in
 			die "invalid version '$choice' (expected major, minor, patch, or a semantic version)"
 		;;
 esac
+version="${next#v}"
 
-git rev-parse "$next" >/dev/null 2>&1 && die "tag $next already exists"
+git rev-parse --quiet --verify "refs/tags/$next" >/dev/null && die "tag $next already exists"
+# x.y.z (without any -pre suffix) must be above the latest stable release.
+core="${version%%-*}"
+newest="$(printf '%s\n%s\n' "$core" "${latest#v}" | sort -V | tail -1)"
+[ "$core" != "${latest#v}" ] && [ "$newest" = "$core" ] ||
+	die "$next isn't higher than the latest release $latest"
+git ls-remote --exit-code --heads "$REMOTE" "release/$next" >/dev/null 2>&1 &&
+	die "branch release/$next already exists on $REMOTE"
+
+info="${RELEASE_INFO:-}"
+if [ -z "$info" ]; then
+	read -rp "Short label for the releases page (1-3 words): " info
+fi
+words="$(wc -w <<<"$info" | tr -d ' ')"
+[ "$words" -ge 1 ] && [ "$words" -le 3 ] || die "info must be 1-3 words (got '$info')"
 
 # Major and minor versions must be registered at docs.air-iq.net/versions.json
 # (open-aiq/docs src/data/versions.json) before they can be released.
-bash scripts/check-version-registry.sh app "$next"
+bash scripts/check-version-registry.sh "$COMPONENT" "$next"
 
-# Android versionCode / iOS CFBundleVersion must grow with every release, so
-# derive it from the version: 1.2.3 -> 10203. Pre-releases share the number
-# of their final version.
-build_name="${next#v}"
-core="${build_name%%-*}"
-IFS=. read -r b_major b_minor b_patch <<<"$core"
-[ "$b_minor" -lt 100 ] && [ "$b_patch" -lt 100 ] ||
-	die "minor and patch must be below 100 to derive the build number"
-build_number=$((b_major * 10000 + b_minor * 100 + b_patch))
-[ "$build_number" -ge 1 ] || die "version $next gives build number 0; use at least 0.0.1"
+preflight_extra
 
-read -rp "Release $next (build $build_number) from $branch? [y/N]: " confirm
+echo
+echo "  Component: $COMPONENT"
+echo "  Version:   $next ($info)"
+echo "  Commit:    $(git log -1 --format='%h %s' "$commit")"
+echo "  Branch:    release/$next -> PR into $DEPLOY_BRANCH"
+[ "$DRY_RUN" = 1 ] && echo "  Dry run:   nothing is pushed"
+read -rp "Cut $COMPONENT $next? [y/N]: " confirm
 case "$confirm" in
 	y | Y) ;;
 	*) die "aborted" ;;
 esac
 
-echo "==> Verifying release"
-make verify
+# --- 2 · Worktree and release branch -----------------------------------------
 
-# The Settings screen shows AppConfig.appVersion; set it before building so
-# the APK carries the version it's released as.
-sed -i.bak "s/static const appVersion = '[^']*';/static const appVersion = '${build_name}';/" lib/config.dart
-rm -f lib/config.dart.bak
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/release-$COMPONENT.XXXXXX")"
+wt="$tmp/worktree"
+dist="$tmp/dist"
+pushed=0
 
-echo "==> Building signed APK"
-"$FLUTTER" build apk --release \
-	--build-name="$build_name" \
-	--build-number="$build_number" \
-	--dart-define-from-file="$ENV_FILE"
-
-rm -rf "$DIST"
-mkdir -p "$DIST"
-apk="open-aiq-${next}.apk"
-cp build/app/outputs/flutter-apk/app-release.apk "$DIST/$apk"
-(
-	cd "$DIST"
-	if command -v shasum >/dev/null 2>&1; then
-		shasum -a 256 "$apk" >SHA256SUMS
-	else
-		sha256sum "$apk" >SHA256SUMS
+cleanup() {
+	cd "$root"
+	git worktree remove --force "$wt" >/dev/null 2>&1 || true
+	git branch --quiet -D "release/$next" >/dev/null 2>&1 || true
+	if [ "$pushed" != 1 ]; then
+		git tag --delete "$next" >/dev/null 2>&1 || true
 	fi
-)
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
 
-echo "==> Bumping version"
-sed -i.bak "s/^version:.*/version: ${build_name}+${build_number}/" pubspec.yaml
-rm -f pubspec.yaml.bak
-if ! git diff --quiet -- pubspec.yaml lib/config.dart; then
-	git add pubspec.yaml lib/config.dart
-	git commit -m "Release $next"
+echo "==> Making release/$next at ${commit:0:12}"
+git worktree add --quiet -b "release/$next" "$wt" "$commit"
+cd "$wt"
+
+if ! git merge-base --is-ancestor "$deploy_ref" HEAD; then
+	echo "==> Merging $DEPLOY_BRANCH so the release PR merges cleanly"
+	if ! git merge --quiet --no-ff --no-commit "$deploy_ref" >/dev/null 2>&1; then
+		for file in $(git diff --name-only --diff-filter=U); do
+			case " $VERSION_FILES " in
+				*" $file "*) git checkout --ours -- "$file" && git add -- "$file" ;;
+				*)
+					git merge --abort
+					die "merging $DEPLOY_BRANCH conflicts in $file. Bring the fix to $RELEASE_BRANCH (merge $DEPLOY_BRANCH into it through a PR), then release again."
+					;;
+			esac
+		done
+	fi
+	if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
+		git commit --quiet --no-edit -m "Merge $DEPLOY_BRANCH into release/$next"
+	fi
+	git merge-base --is-ancestor "$deploy_ref" HEAD ||
+		die "could not merge $DEPLOY_BRANCH into release/$next"
 fi
-git tag -a "$next" -m "Release $next"
 
-echo "==> Pushing $next"
-git push --atomic origin "$branch" "$next"
+prepare_worktree "$root" "$wt"
 
-echo "==> Creating GitHub release"
-gh release create "$next" \
+# --- 3 · Set the version, verify, build --------------------------------------
+
+echo "==> Setting the version to $version"
+bump_version "$version"
+
+echo "==> Running CI"
+make ci
+
+echo "==> Building"
+mkdir -p "$dist"
+build_artifacts "$next" "$dist"
+[ -n "$(ls -A "$dist")" ] || die "the build produced no release files"
+checksums "$dist"
+
+# The build must only have changed the version files, so the tag matches the
+# commit that was tested.
+for file in $(git status --porcelain --untracked-files=no | cut -c4-); do
+	case " $VERSION_FILES " in
+		*" $file "*) ;;
+		*) die "the build changed $file, which isn't a version file. Commit the fix to $RELEASE_BRANCH first." ;;
+	esac
+done
+
+# --- 4 · Commit and tag ------------------------------------------------------
+
+echo "==> Committing and tagging $next"
+if [ -n "$VERSION_FILES" ]; then
+	# shellcheck disable=SC2086
+	git add -- $VERSION_FILES
+fi
+git commit --quiet --allow-empty -m "Release $next: $info"
+git tag -a "$next" -m "$info"
+
+if [ "$DRY_RUN" = 1 ]; then
+	echo "==> Dry run: release/$next and $next were made, checked and built, then removed"
+	ls -1 "$dist" | sed 's/^/    /'
+	exit 0
+fi
+
+# --- 5 · Push and draft the release ------------------------------------------
+
+echo "==> Pushing release/$next and $next"
+git push --quiet --atomic "$REMOTE" "release/$next" "refs/tags/$next"
+pushed=1
+
+echo "==> Drafting the GitHub release"
+if ! gh release create "$next" \
+	--draft \
+	--verify-tag \
 	--title "$next" \
-	--target "$branch" \
+	--notes "$info" \
 	--generate-notes \
-	"$DIST"/*
+	"$dist"/* >/dev/null; then
+	# Keep the files, so the draft can be made by hand.
+	kept="${TMPDIR:-/tmp}/$COMPONENT-$next"
+	rm -rf "$kept"
+	mv "$dist" "$kept"
+	die "pushed release/$next and $next, but the draft release failed. Create it with:
+  gh release create $next --draft --verify-tag --title $next --notes \"$info\" --generate-notes $kept/*"
+fi
 
-echo "==> Refreshing the releases page on docs.air-iq.net"
-gh workflow run deploy.yml --repo open-aiq/docs >/dev/null 2>&1 ||
-	echo "warning: could not start the docs deploy; run it from open-aiq/docs Actions so the release is listed" >&2
-
-echo "==> Done: $next published with $apk."
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+echo "==> Done: $COMPONENT $next is ready to ship"
+echo "    Actions opens the PR into $DEPLOY_BRANCH in a moment:"
+echo "    https://github.com/$repo/pulls?q=head%3Arelease%2F$next"
+echo "    Merging it publishes the release and deploys it."
