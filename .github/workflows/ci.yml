@@ -22,9 +22,12 @@ jobs:
     if: github.head_ref != 'deploy'
     steps:
       - uses: actions/checkout@v4
+      # Same Flutter as release builds (make release runs on your Mac), so CI
+      # checks what ships. Raise it together with your local Flutter.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
       - run: make init
       - run: make ci:format
