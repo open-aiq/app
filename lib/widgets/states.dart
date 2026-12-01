@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../tokens.g.dart';
+import '../theme.dart';
 
 class ErrorView extends StatelessWidget {
   const ErrorView({super.key, this.title, required this.message, this.onRetry});
@@ -249,9 +250,7 @@ class SoftSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AiqMotion.fade,
+      duration: calmDuration(context, AiqMotion.fade),
       switchInCurve: Curves.easeInOutCubic,
       switchOutCurve: Curves.easeInOutCubic,
       layoutBuilder: (current, previous) => Stack(
@@ -291,7 +290,7 @@ class QuietNote extends StatelessWidget {
       hint: onRetry == null ? null : 'Try again',
       child: InkWell(
         onTap: onRetry,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AiqRadii.sm),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Row(
@@ -330,7 +329,7 @@ class InlineError extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AiqRadii.md),
         ),
         child: Row(
           children: [
@@ -382,3 +381,8 @@ Future<bool> confirmDialog(
   );
   return result ?? false;
 }
+
+/// Shows a short confirmation at the bottom of the screen.
+void showSnack(BuildContext context, String message) => ScaffoldMessenger.of(
+  context,
+).showSnackBar(SnackBar(content: Text(message)));

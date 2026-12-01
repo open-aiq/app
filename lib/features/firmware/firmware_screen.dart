@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../services.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../theme.dart';
 
 /// Firmware version, available update, owner approval and live update progress.
 /// Shown as a section of the monitor's Settings tab.
@@ -131,9 +133,10 @@ class _FirmwareSectionState extends State<FirmwareSection> {
       body = KeyedSubtree(
         key: const ValueKey('error'),
         child: QuietNote(
-          message: _loadError is ApiException
-              ? (_loadError as ApiException).message
-              : "Couldn't load firmware status. Tap to try again.",
+          message: friendlyError(
+            _loadError!,
+            fallback: "Couldn't load firmware status. Tap to try again.",
+          ),
           onRetry: _load,
         ),
       );
@@ -214,9 +217,7 @@ class _FirmwareSectionState extends State<FirmwareSection> {
                               ),
                               Text(
                                 '${(available.size / 1024).round()} KB',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                style: theme.mutedSmall,
                               ),
                             ],
                           ),
@@ -282,12 +283,7 @@ class _JobCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            detail,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          Text(detail, style: theme.mutedSmall),
           const SizedBox(height: 12),
           LinearProgressIndicator(
             minHeight: 6,

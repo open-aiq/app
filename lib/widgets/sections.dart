@@ -280,3 +280,52 @@ class WaitingView extends StatelessWidget {
     );
   }
 }
+
+/// Where a monitor sits and what it shares.
+typedef Sharing = ({bool outdoor, bool public, bool locationPublic});
+
+/// The outdoor, public and exact-location switches, for a [SectionCard] in
+/// the add-monitor wizard and in Settings (DeviceSettingsPage.jsx on the
+/// web). Exact location needs public sharing, so turning public sharing off
+/// turns it off too.
+List<Widget> sharingSwitches({
+  required Sharing value,
+  required ValueChanged<Sharing> onChanged,
+}) => [
+  SectionSwitch(
+    icon: const Icon(Icons.park_outlined),
+    title: 'Installed outdoors',
+    value: value.outdoor,
+    onChanged: (outdoor) => onChanged((
+      outdoor: outdoor,
+      public: value.public,
+      locationPublic: value.locationPublic,
+    )),
+  ),
+  SectionSwitch(
+    icon: const Icon(Icons.public),
+    title: 'Share data publicly',
+    subtitle: 'Readings appear on the public map',
+    value: value.public,
+    onChanged: (public) => onChanged((
+      outdoor: value.outdoor,
+      public: public,
+      locationPublic: public && value.locationPublic,
+    )),
+  ),
+  SectionSwitch(
+    icon: const Icon(Icons.place_outlined),
+    title: 'Share exact location',
+    subtitle: value.public
+        ? 'Shown on the public map'
+        : 'Turn on public sharing first',
+    value: value.public && value.locationPublic,
+    onChanged: value.public
+        ? (locationPublic) => onChanged((
+            outdoor: value.outdoor,
+            public: true,
+            locationPublic: locationPublic,
+          ))
+        : null,
+  ),
+];

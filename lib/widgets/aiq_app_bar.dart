@@ -5,6 +5,7 @@ import '../config.dart';
 import '../features/account/account.dart';
 import '../features/account/settings_screen.dart';
 import 'wind_glyph.dart';
+import '../theme.dart';
 
 /// Who is signed in and how to sign out, for the avatar menu on every screen.
 /// Provided once above the Navigator in `main.dart`.
@@ -88,9 +89,7 @@ class AiqAppBar extends StatelessWidget implements PreferredSizeWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: theme.mutedSmall,
                   ),
               ],
             ),
@@ -182,9 +181,7 @@ class AccountMenuButton extends StatelessWidget {
                             account.email != account.name)
                           Text(
                             account.email!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                            style: theme.mutedSmall,
                             overflow: TextOverflow.ellipsis,
                           ),
                       ],

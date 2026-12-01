@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/models.dart';
 import '../ble/connection_manager.dart';
 import '../features/account/account.dart';
 import '../features/account/account_screen.dart';
@@ -12,8 +13,10 @@ import '../tokens.g.dart';
 import '../widgets/aiq_app_bar.dart';
 import '../widgets/monitor_card.dart';
 import '../widgets/monitor_illustration.dart';
+import '../widgets/ota_badge.dart';
 import '../widgets/sections.dart';
 import '../widgets/states.dart';
+import '../widgets/status_pill.dart';
 import '../widgets/tiles.dart';
 import 'fixtures.dart';
 import 'mock_account_actions.dart';
@@ -243,6 +246,38 @@ class GalleryScreen extends StatelessWidget {
           ),
           _gap,
           const Skeleton(child: SkeletonBlock(height: 96, radius: AiqRadii.xl)),
+          const SizedBox(height: 32),
+          const SectionLabel('Status pills'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (status, progress) in const [
+                ('update_available', null),
+                ('approved', null),
+                ('downloading', 42),
+                ('failed', null),
+              ])
+                OtaBadge(
+                  summary: OtaSummary(
+                    status: status,
+                    version: '0.6.3',
+                    progress: progress,
+                  ),
+                ),
+              Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  return StatusPill(
+                    label: 'Connected',
+                    icon: Icons.bluetooth_connected,
+                    background: scheme.secondaryContainer,
+                    foreground: scheme.onSecondaryContainer,
+                  );
+                },
+              ),
+            ],
+          ),
         ],
       ),
     );

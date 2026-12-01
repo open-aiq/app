@@ -2,6 +2,8 @@ import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
+import '../../tokens.g.dart';
+
 import '../../widgets/wind_glyph.dart';
 
 /// Sign in or sign up with the same Clerk account used on the web dashboard.
@@ -678,7 +680,7 @@ class _SignInScreenState extends State<SignInScreen> {
 // -----------------------------------------------------------------------------
 // Widgets
 
-const _radius = BorderRadius.all(Radius.circular(12));
+const _radius = BorderRadius.all(Radius.circular(AiqRadii.md));
 
 class _Title extends StatelessWidget {
   const _Title(this.text);

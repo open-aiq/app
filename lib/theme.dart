@@ -19,7 +19,12 @@ class AiqPalette extends ThemeExtension<AiqPalette> {
     required this.highlight,
     required this.ground,
     required this.shadow,
+    this.face = _face,
   });
+
+  /// The monitor's eyes and smile on its sage screen, white in both modes
+  /// (`#fff` in the web and docs illustrations).
+  static const _face = Color(0xFFFFFFFF);
 
   /// Camel accent: `#8a5d3b`, dark `#d6b88f`.
   final Color accent;
@@ -44,6 +49,9 @@ class AiqPalette extends ThemeExtension<AiqPalette> {
 
   /// Warm-tinted resting shadow for raised cards.
   final Color shadow;
+
+  /// The face drawn on the monitor illustration's screen.
+  final Color face;
 
   static const light = AiqPalette(
     accent: AiqBrandLight.accent,
@@ -81,6 +89,7 @@ class AiqPalette extends ThemeExtension<AiqPalette> {
     Color? highlight,
     Color? ground,
     Color? shadow,
+    Color? face,
   }) => AiqPalette(
     accent: accent ?? this.accent,
     sage: sage ?? this.sage,
@@ -90,6 +99,7 @@ class AiqPalette extends ThemeExtension<AiqPalette> {
     highlight: highlight ?? this.highlight,
     ground: ground ?? this.ground,
     shadow: shadow ?? this.shadow,
+    face: face ?? this.face,
   );
 
   @override
@@ -104,9 +114,21 @@ class AiqPalette extends ThemeExtension<AiqPalette> {
       highlight: Color.lerp(highlight, other.highlight, t)!,
       ground: Color.lerp(ground, other.ground, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
+      face: Color.lerp(face, other.face, t)!,
     );
   }
 }
+
+/// Small helpers for the styles and timings used across screens.
+extension AiqThemeHelpers on ThemeData {
+  /// Small secondary text: hints, captions and footnotes.
+  TextStyle? get mutedSmall =>
+      textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
+}
+
+/// [duration], or none when the person has asked for reduced motion.
+Duration calmDuration(BuildContext context, Duration duration) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 
 /// Raised cards sit lighter than the page: white on sand in light mode, one
 /// step brighter than the page in dark mode.

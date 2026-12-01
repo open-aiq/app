@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../ble/protocol.dart';
 
 enum ProvisioningStep {
@@ -190,12 +191,6 @@ class ProvisioningController extends ChangeNotifier {
     try {
       await action();
       return true;
-    } on ApiException catch (e) {
-      error = e.message;
-      return false;
-    } on BleProtocolException catch (e) {
-      error = e.message;
-      return false;
     } on TimeoutException {
       error =
           "The monitor stopped answering. Check it's still in pairing mode.";

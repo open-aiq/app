@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../aqi.dart';
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../ble/connection_manager.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
@@ -24,6 +25,7 @@ import '../provisioning/connect_screen.dart';
 import '../settings/device_settings_screen.dart' show DeviceSettingsView;
 import 'history_series.dart';
 import '../../tokens.g.dart';
+import '../../theme.dart';
 
 /// The sections of a monitor, in bottom-bar order.
 enum DeviceTab { overview, live, logs, settings }
@@ -257,7 +259,7 @@ class _OnlineTabState extends State<_OnlineTab>
       return const Skeleton(
         key: ValueKey('loading'),
         label: 'Loading AQI history',
-        child: SkeletonBlock(height: 220, radius: 12),
+        child: SkeletonBlock(height: 220, radius: AiqRadii.md),
       );
     }
     if (!_history.hasData) {
@@ -411,7 +413,10 @@ class _CurrentSkeleton extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SkeletonShape(radius: 28, child: AqiTile(aqi: null)),
+          const SkeletonShape(
+            radius: AiqRadii.sheet,
+            child: AqiTile(aqi: null),
+          ),
           const SizedBox(height: 16),
           MetricGroups(groups: metricGroups(), loading: true),
         ],
@@ -420,9 +425,10 @@ class _CurrentSkeleton extends StatelessWidget {
   }
 }
 
-String _message(Object? error) => error is ApiException
-    ? error.message
-    : "Couldn't load data. Check your connection.";
+String _message(Object? error) => friendlyError(
+  error ?? '',
+  fallback: "Couldn't load data. Check your connection.",
+);
 
 class _AqiChart extends StatelessWidget {
   const _AqiChart({super.key, required this.slots});
@@ -565,9 +571,7 @@ class _AqiChart extends StatelessWidget {
           ],
         ),
         // Fresh data for the same range eases into place.
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : AiqMotion.chart,
+        duration: calmDuration(context, AiqMotion.chart),
         curve: Curves.easeInOutCubic,
       ),
     );
@@ -642,8 +646,6 @@ class _LiveTabState extends State<_LiveTab> with AutomaticKeepAliveClientMixin {
           _receivedAt = DateTime.now();
         });
       }
-    } on BleProtocolException catch (e) {
-      _error = e.message;
     } catch (e) {
       _error = friendlyError(
         e,
@@ -717,9 +719,7 @@ class _LiveTabState extends State<_LiveTab> with AutomaticKeepAliveClientMixin {
         Text(
           'These are instant readings. Overview shows the averages uploaded every 10 minutes.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).mutedSmall,
         ),
         const SizedBox(height: 16),
         OutlinedButton.icon(

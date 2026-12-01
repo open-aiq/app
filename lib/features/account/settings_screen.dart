@@ -6,6 +6,7 @@ import '../../widgets/sections.dart';
 import '../../widgets/soft_card.dart';
 import 'account.dart';
 import 'account_screen.dart';
+import '../../theme.dart';
 
 /// App-wide settings: who's signed in, how the app looks, and what version
 /// is running. Per-monitor settings live on each monitor's own screen.
@@ -43,12 +44,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           if (account?.email != null &&
                               account!.email != account.name)
-                            Text(
-                              account.email!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                            Text(account.email!, style: theme.mutedSmall),
                         ],
                       ),
                     ),
@@ -102,9 +98,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   'System follows your phone’s light or dark setting.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: theme.mutedSmall,
                 ),
               ],
             ),
