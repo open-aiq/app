@@ -1,5 +1,5 @@
 import 'package:app/api/models.dart';
-import 'package:app/features/device_detail/history_series.dart';
+import 'package:app/widgets/history_series.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 HistoricalPoint _point(String timestamp, int aqi) => HistoricalPoint.fromJson({

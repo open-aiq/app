@@ -8,6 +8,7 @@ import '../../services.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
 import '../../widgets/status_pill.dart';
+import '../../widgets/wifi_picker.dart';
 import '../firmware/firmware_screen.dart' show FirmwareSection, OtaState;
 import '../provisioning/connect_screen.dart';
 import '../provisioning/provisioning_screen.dart' show currentPosition;
@@ -457,6 +458,13 @@ class _WifiSheetState extends State<_WifiSheet> {
   final _password = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // "Send to monitor" depends on a network name.
+    _ssid.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _ssid.dispose();
     _password.dispose();
@@ -470,32 +478,16 @@ class _WifiSheetState extends State<_WifiSheet> {
       child: SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
+          padding: pagePadding,
           children: [
             Text(
               'Choose WiFi network',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            for (final network in widget.networks)
-              ListTile(
-                selected: network.ssid == _ssid.text,
-                leading: Icon(
-                  network.secured ? Icons.wifi_password : Icons.wifi,
-                ),
-                title: Text(network.ssid),
-                onTap: () => setState(() => _ssid.text = network.ssid),
-              ),
-            TextField(
-              controller: _ssid,
-              decoration: const InputDecoration(
-                labelText: 'Network name (SSID)',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password'),
+            WifiPicker(
+              networks: widget.networks,
+              ssid: _ssid,
+              password: _password,
             ),
             const SizedBox(height: 16),
             FilledButton(

@@ -162,9 +162,9 @@ them together.
 lib/
   api/            Backend client and models (Clerk bearer token, problem+json errors)
   ble/            Protocol (pure Dart), FlutterBluePlus transport, discovery, connection manager
-  features/       account, auth, devices, device_detail (online + live), provisioning, settings, firmware, logs
+  features/       account, auth, devices, device_detail (overview, live), provisioning, settings, firmware, logs
   gallery/        Mock-data gallery and prototype screens for `make gallery`
-  widgets/        Monitor card, AQI tiles, OTA badge, loading/empty/error states
+  widgets/        Monitor card, AQI tiles and chart, WiFi picker, status pills, polling, loading/empty/error states
   aqi.dart        US EPA breakpoints, with Open AIQ's band names, from the shared design tokens
   theme.dart      Sand & Sage theme, built from tokens.g.dart
   tokens.g.dart   Generated from docs/src/data/tokens.json; don't edit

@@ -9,6 +9,7 @@ import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/monitor_illustration.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../widgets/wifi_picker.dart';
 import 'connect_screen.dart';
 import 'provisioning_controller.dart';
 import '../../theme.dart';
@@ -269,12 +270,13 @@ class _WifiStep extends StatefulWidget {
 class _WifiStepState extends State<_WifiStep> {
   final _ssid = TextEditingController();
   final _password = TextEditingController();
-  bool _obscure = true;
 
   @override
   void initState() {
     super.initState();
     _ssid.text = widget.controller.info?.ssid ?? '';
+    // "Next" depends on a network name.
+    _ssid.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => widget.controller.scanWifi(),
     );
@@ -290,107 +292,17 @@ class _WifiStepState extends State<_WifiStep> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final scanning = controller.busy && controller.networks.isEmpty;
     return _StepScaffold(
       title: 'Choose WiFi',
       subtitle:
           'Pick the 2.4 GHz network ${controller.device?.name ?? 'the monitor'} should use.',
       children: [
-        SectionLabel(
-          'Networks nearby',
-          trailing: IconButton(
-            tooltip: 'Scan again',
-            visualDensity: VisualDensity.compact,
-            onPressed: controller.busy ? null : controller.scanWifi,
-            icon: const Icon(Icons.refresh),
-          ),
-        ),
-        SoftSwitcher(
-          child: scanning
-              ? Skeleton(
-                  key: const ValueKey('scanning'),
-                  label: 'Looking for networks',
-                  child: SectionCard(
-                    children: [
-                      for (var i = 0; i < 3; i++)
-                        const SkeletonShape(
-                          child: SectionRow(
-                            icon: Icon(Icons.wifi),
-                            title: 'Home network',
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              : controller.networks.isEmpty
-              ? Padding(
-                  key: const ValueKey('none'),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    "No networks found yet. You can type the name below.",
-                    style: Theme.of(context).mutedSmall,
-                  ),
-                )
-              : SectionCard(
-                  key: const ValueKey('networks'),
-                  children: [
-                    for (final network in controller.networks)
-                      Semantics(
-                        selected: network.ssid == _ssid.text,
-                        child: SectionRow(
-                          icon: Icon(
-                            network.secured ? Icons.wifi_password : Icons.wifi,
-                            semanticLabel:
-                                '${network.bars} of 4 bars, ${network.secured ? 'secured' : 'open'}',
-                          ),
-                          title: network.ssid,
-                          onTap: () =>
-                              setState(() => _ssid.text = network.ssid),
-                          trailing: network.ssid == _ssid.text
-                              ? Icon(
-                                  Icons.check_circle,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.secondary,
-                                  semanticLabel: 'Selected',
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-        const SectionLabel('Network'),
-        SectionCard(
-          children: [
-            SectionField(
-              child: TextField(
-                controller: _ssid,
-                decoration: const InputDecoration(
-                  labelText: 'Network name (SSID)',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            SectionField(
-              child: TextField(
-                controller: _password,
-                obscureText: _obscure,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? 'Show password' : 'Hide password',
-                    icon: Icon(
-                      _obscure ? Icons.visibility : Icons.visibility_off,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        WifiPicker(
+          networks: controller.networks,
+          ssid: _ssid,
+          password: _password,
+          scanning: controller.busy && controller.networks.isEmpty,
+          onRescan: controller.busy ? null : controller.scanWifi,
         ),
         InlineError(controller.error),
         _actionGap,
