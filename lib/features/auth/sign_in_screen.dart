@@ -2,9 +2,9 @@ import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
-import '../../tokens.g.dart';
-
 import '../../widgets/wind_glyph.dart';
+import 'auth_widgets.dart';
+import 'sign_in_factors.dart';
 
 /// Sign in or sign up with the same Clerk account used on the web dashboard.
 ///
@@ -21,10 +21,6 @@ class SignInScreen extends StatefulWidget {
 }
 
 enum _Mode { signIn, signUp, resetPassword }
-
-/// Height shared by text fields and the primary button.
-const double _controlHeight = 48;
-const double _gap = 16;
 
 /// Very large accessibility text sizes overflow the fixed control heights.
 /// Text still scales, up to this factor.
@@ -89,7 +85,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (signIn != null && signIn.needsFirstFactor) {
         final strategy = signIn.canUsePassword
             ? clerk.Strategy.password
-            : _preferred(signIn.factorsFor(clerk.Stage.first), const [
+            : preferredStrategy(signIn.factorsFor(clerk.Stage.first), const [
                 clerk.Strategy.emailCode,
               ]);
         await _switchTo(auth, strategy);
@@ -124,12 +120,13 @@ class _SignInScreenState extends State<SignInScreen> {
     final signIn = auth.signIn;
     if (signIn == null) return;
     if (signIn.needsSecondFactor || signIn.needsClientTrust) {
-      final strategy = _preferred(signIn.factorsFor(clerk.Stage.second), const [
-        clerk.Strategy.totp,
-        clerk.Strategy.emailCode,
-        clerk.Strategy.phoneCode,
-        clerk.Strategy.backupCode,
-      ]);
+      final strategy =
+          preferredStrategy(signIn.factorsFor(clerk.Stage.second), const [
+            clerk.Strategy.totp,
+            clerk.Strategy.emailCode,
+            clerk.Strategy.phoneCode,
+            clerk.Strategy.backupCode,
+          ]);
       await _switchTo(auth, strategy);
     }
   }
@@ -317,23 +314,23 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   List<Widget> _emailStep(BuildContext context, ClerkAuthState auth) => [
-    const _Title('Sign in'),
-    _AuthField(
+    const AuthTitle('Sign in'),
+    AuthField(
       controller: _email,
       hint: 'Email address',
       keyboardType: TextInputType.emailAddress,
       autofillHints: const [AutofillHints.email, AutofillHints.username],
       onSubmitted: (_) => _submitEmail(auth),
     ),
-    const SizedBox(height: _gap),
-    _PrimaryButton(
+    const SizedBox(height: authGap),
+    AuthPrimaryButton(
       label: 'Continue',
       busy: _busy,
       onPressed: () => _submitEmail(auth),
     ),
     ..._socialSection(auth),
     const SizedBox(height: 32),
-    _SwitchLink(
+    AuthSwitchLink(
       prompt: "Don't have an account?",
       action: 'Sign up',
       onTap: _busy ? null : () => _startOver(auth, mode: _Mode.signUp),
@@ -351,35 +348,35 @@ class _SignInScreenState extends State<SignInScreen> {
     );
 
     return [
-      const _Title('Sign in'),
-      _IdentifierChip(
+      const AuthTitle('Sign in'),
+      IdentifierChip(
         identifier: identifier,
         onChange: _busy ? null : () => _startOver(auth),
       ),
-      const SizedBox(height: _gap),
+      const SizedBox(height: authGap),
       if (_strategy.isPassword) ...[
-        _AuthField(
+        AuthField(
           controller: _password,
           hint: 'Password',
           obscureText: _obscurePassword,
           autofocus: true,
           autofillHints: const [AutofillHints.password],
           onSubmitted: (_) => _submitPassword(auth),
-          suffix: _ObscureToggle(
+          suffix: ObscureToggle(
             obscured: _obscurePassword,
             onPressed: () =>
                 setState(() => _obscurePassword = !_obscurePassword),
           ),
         ),
-        const SizedBox(height: _gap),
-        _PrimaryButton(
+        const SizedBox(height: authGap),
+        AuthPrimaryButton(
           label: 'Continue',
           busy: _busy,
           onPressed: () => _submitPassword(auth),
         ),
         const SizedBox(height: 8),
         if (canReset)
-          _TextLink(
+          AuthTextLink(
             'Forgot password?',
             onTap: _busy
                 ? null
@@ -390,7 +387,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   }),
           ),
         if (hasEmailCode)
-          _TextLink(
+          AuthTextLink(
             'Email me a sign-in code instead',
             onTap: _busy
                 ? null
@@ -402,11 +399,11 @@ class _SignInScreenState extends State<SignInScreen> {
       ] else ...[
         ..._codeEntry(
           auth,
-          message: _codeMessage(signIn, _strategy),
+          message: codeMessage(signIn, _strategy),
           onSubmit: () => _submitCode(auth),
         ),
         if (signIn.canUsePassword)
-          _TextLink(
+          AuthTextLink(
             'Use password instead',
             onTap: _busy
                 ? null
@@ -424,27 +421,27 @@ class _SignInScreenState extends State<SignInScreen> {
     final others = signIn
         .factorsFor(clerk.Stage.second)
         .map((f) => f.strategy)
-        .where((s) => s != _strategy && _factorLabel(s) != null)
+        .where((s) => s != _strategy && factorLabel(s) != null)
         .toSet();
     return [
-      _Title(
+      AuthTitle(
         signIn.needsClientTrust
             ? 'Verify this device'
             : 'Two-step verification',
       ),
       ..._codeEntry(
         auth,
-        message: _codeMessage(signIn, _strategy),
+        message: codeMessage(signIn, _strategy),
         onSubmit: () => _submitCode(auth),
       ),
       for (final strategy in others)
-        _TextLink(
-          _factorLabel(strategy)!,
+        AuthTextLink(
+          factorLabel(strategy)!,
           onTap: _busy
               ? null
               : () => _run(auth, () => _switchTo(auth, strategy)),
         ),
-      _TextLink('Start over', onTap: _busy ? null : () => _startOver(auth)),
+      AuthTextLink('Start over', onTap: _busy ? null : () => _startOver(auth)),
     ];
   }
 
@@ -459,9 +456,9 @@ class _SignInScreenState extends State<SignInScreen> {
         _strategy == clerk.Strategy.emailCode ||
         _strategy == clerk.Strategy.phoneCode;
     return [
-      _Message(message),
-      const SizedBox(height: _gap),
-      _AuthField(
+      AuthMessage(message),
+      const SizedBox(height: authGap),
+      AuthField(
         controller: _code,
         hint: _strategy == clerk.Strategy.backupCode ? 'Backup code' : 'Code',
         autofocus: true,
@@ -471,44 +468,47 @@ class _SignInScreenState extends State<SignInScreen> {
         autofillHints: const [AutofillHints.oneTimeCode],
         onSubmitted: (_) => onSubmit(),
       ),
-      const SizedBox(height: _gap),
-      _PrimaryButton(label: 'Verify', busy: _busy, onPressed: onSubmit),
+      const SizedBox(height: authGap),
+      AuthPrimaryButton(label: 'Verify', busy: _busy, onPressed: onSubmit),
       const SizedBox(height: 8),
       if (sentCode && canResend)
-        _TextLink('Resend code', onTap: _busy ? null : () => _resendCode(auth)),
+        AuthTextLink(
+          'Resend code',
+          onTap: _busy ? null : () => _resendCode(auth),
+        ),
     ];
   }
 
   List<Widget> _signUpStep(BuildContext context, ClerkAuthState auth) => [
-    const _Title('Create account'),
-    _AuthField(
+    const AuthTitle('Create account'),
+    AuthField(
       controller: _email,
       hint: 'Email address',
       keyboardType: TextInputType.emailAddress,
       autofillHints: const [AutofillHints.email],
       textInputAction: TextInputAction.next,
     ),
-    const SizedBox(height: _gap),
-    _AuthField(
+    const SizedBox(height: authGap),
+    AuthField(
       controller: _password,
       hint: 'Password',
       obscureText: _obscurePassword,
       autofillHints: const [AutofillHints.newPassword],
       onSubmitted: (_) => _submitSignUp(auth),
-      suffix: _ObscureToggle(
+      suffix: ObscureToggle(
         obscured: _obscurePassword,
         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
       ),
     ),
-    const SizedBox(height: _gap),
-    _PrimaryButton(
+    const SizedBox(height: authGap),
+    AuthPrimaryButton(
       label: 'Continue',
       busy: _busy,
       onPressed: () => _submitSignUp(auth),
     ),
     ..._socialSection(auth),
     const SizedBox(height: 32),
-    _SwitchLink(
+    AuthSwitchLink(
       prompt: 'Already have an account?',
       action: 'Sign in',
       onTap: _busy ? null : () => _startOver(auth),
@@ -518,10 +518,10 @@ class _SignInScreenState extends State<SignInScreen> {
   List<Widget> _signUpCodeStep(BuildContext context, ClerkAuthState auth) {
     final email = auth.signUp?.emailAddress ?? _email.text.trim();
     return [
-      const _Title('Verify your email'),
-      _Message('Enter the 6-digit code sent to $email.'),
-      const SizedBox(height: _gap),
-      _AuthField(
+      const AuthTitle('Verify your email'),
+      AuthMessage('Enter the 6-digit code sent to $email.'),
+      const SizedBox(height: authGap),
+      AuthField(
         controller: _code,
         hint: 'Code',
         autofocus: true,
@@ -529,14 +529,14 @@ class _SignInScreenState extends State<SignInScreen> {
         autofillHints: const [AutofillHints.oneTimeCode],
         onSubmitted: (_) => _submitSignUpCode(auth),
       ),
-      const SizedBox(height: _gap),
-      _PrimaryButton(
+      const SizedBox(height: authGap),
+      AuthPrimaryButton(
         label: 'Verify',
         busy: _busy,
         onPressed: () => _submitSignUpCode(auth),
       ),
       const SizedBox(height: 8),
-      _TextLink(
+      AuthTextLink(
         'Resend code',
         onTap: _busy
             ? null
@@ -544,7 +544,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 await auth.resendCode(clerk.Strategy.emailCode);
               }),
       ),
-      _TextLink(
+      AuthTextLink(
         'Start over',
         onTap: _busy ? null : () => _startOver(auth, mode: _Mode.signUp),
       ),
@@ -554,34 +554,34 @@ class _SignInScreenState extends State<SignInScreen> {
   List<Widget> _resetStep(BuildContext context, ClerkAuthState auth) {
     if (!_resetCodeSent) {
       return [
-        const _Title('Reset password'),
-        const _Message('A code goes to your email to set a new password.'),
-        const SizedBox(height: _gap),
-        _AuthField(
+        const AuthTitle('Reset password'),
+        const AuthMessage('A code goes to your email to set a new password.'),
+        const SizedBox(height: authGap),
+        AuthField(
           controller: _email,
           hint: 'Email address',
           keyboardType: TextInputType.emailAddress,
           autofillHints: const [AutofillHints.email],
           onSubmitted: (_) => _sendResetCode(auth),
         ),
-        const SizedBox(height: _gap),
-        _PrimaryButton(
+        const SizedBox(height: authGap),
+        AuthPrimaryButton(
           label: 'Send code',
           busy: _busy,
           onPressed: () => _sendResetCode(auth),
         ),
         const SizedBox(height: 8),
-        _TextLink(
+        AuthTextLink(
           'Back to sign in',
           onTap: _busy ? null : () => _startOver(auth),
         ),
       ];
     }
     return [
-      const _Title('Reset password'),
-      _Message('Enter the code sent to ${_email.text.trim()}.'),
-      const SizedBox(height: _gap),
-      _AuthField(
+      const AuthTitle('Reset password'),
+      AuthMessage('Enter the code sent to ${_email.text.trim()}.'),
+      const SizedBox(height: authGap),
+      AuthField(
         controller: _code,
         hint: 'Code',
         autofocus: true,
@@ -589,30 +589,30 @@ class _SignInScreenState extends State<SignInScreen> {
         autofillHints: const [AutofillHints.oneTimeCode],
         textInputAction: TextInputAction.next,
       ),
-      const SizedBox(height: _gap),
-      _AuthField(
+      const SizedBox(height: authGap),
+      AuthField(
         controller: _password,
         hint: 'New password',
         obscureText: _obscurePassword,
         autofillHints: const [AutofillHints.newPassword],
         onSubmitted: (_) => _submitReset(auth),
-        suffix: _ObscureToggle(
+        suffix: ObscureToggle(
           obscured: _obscurePassword,
           onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
         ),
       ),
-      const SizedBox(height: _gap),
-      _PrimaryButton(
+      const SizedBox(height: authGap),
+      AuthPrimaryButton(
         label: 'Reset password',
         busy: _busy,
         onPressed: () => _submitReset(auth),
       ),
       const SizedBox(height: 8),
-      _TextLink(
+      AuthTextLink(
         'Resend code',
         onTap: _busy ? null : () => _sendResetCode(auth),
       ),
-      _TextLink(
+      AuthTextLink(
         'Back to sign in',
         onTap: _busy ? null : () => _startOver(auth),
       ),
@@ -624,14 +624,14 @@ class _SignInScreenState extends State<SignInScreen> {
     if (connections.isEmpty) return const [];
     return [
       const SizedBox(height: 24),
-      const _OrDivider(),
+      const OrDivider(),
       const SizedBox(height: 24),
       Row(
         children: [
           for (final (i, connection) in connections.indexed) ...[
             if (i > 0) const SizedBox(width: 12),
             Expanded(
-              child: _SocialButton(
+              child: SocialButton(
                 connection: connection,
                 onPressed: _busy
                     ? null
@@ -642,346 +642,5 @@ class _SignInScreenState extends State<SignInScreen> {
         ],
       ),
     ];
-  }
-
-  // ---------------------------------------------------------------------------
-  // Helpers
-
-  static clerk.Strategy _preferred(
-    List<clerk.Factor> factors,
-    List<clerk.Strategy> order,
-  ) {
-    final available = factors.map((f) => f.strategy).toSet();
-    for (final strategy in order) {
-      if (available.contains(strategy)) return strategy;
-    }
-    return factors.isEmpty ? clerk.Strategy.password : factors.first.strategy;
-  }
-
-  static String _codeMessage(clerk.SignIn signIn, clerk.Strategy strategy) {
-    final target = signIn.factorFor(strategy)?.safeIdentifier;
-    return switch (strategy) {
-      clerk.Strategy.totp => 'Enter the code from your authenticator app.',
-      clerk.Strategy.backupCode => 'Enter one of your backup codes.',
-      _ when target != null => 'Enter the 6-digit code sent to $target.',
-      _ => 'Enter the 6-digit code you were sent.',
-    };
-  }
-
-  static String? _factorLabel(clerk.Strategy strategy) => switch (strategy) {
-    clerk.Strategy.totp => 'Use authenticator app',
-    clerk.Strategy.emailCode => 'Email me a code',
-    clerk.Strategy.phoneCode => 'Text me a code',
-    clerk.Strategy.backupCode => 'Use a backup code',
-    _ => null,
-  };
-}
-
-// -----------------------------------------------------------------------------
-// Widgets
-
-const _radius = BorderRadius.all(Radius.circular(AiqRadii.md));
-
-class _Title extends StatelessWidget {
-  const _Title(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Text(text, style: Theme.of(context).textTheme.headlineMedium),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Text(
-      text,
-      style: theme.textTheme.bodyLarge?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-  }
-}
-
-class _AuthField extends StatelessWidget {
-  const _AuthField({
-    required this.controller,
-    required this.hint,
-    this.keyboardType,
-    this.autofillHints,
-    this.obscureText = false,
-    this.autofocus = false,
-    this.textInputAction,
-    this.onSubmitted,
-    this.suffix,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final TextInputType? keyboardType;
-  final Iterable<String>? autofillHints;
-  final bool obscureText;
-  final bool autofocus;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-  final Widget? suffix;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    OutlineInputBorder border(Color color, [double width = 1]) =>
-        OutlineInputBorder(
-          borderRadius: _radius,
-          borderSide: BorderSide(color: color, width: width),
-        );
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      autofillHints: autofillHints,
-      obscureText: obscureText,
-      autofocus: autofocus,
-      autocorrect: false,
-      enableSuggestions: !obscureText && keyboardType != TextInputType.number,
-      textInputAction: textInputAction ?? TextInputAction.done,
-      onSubmitted: onSubmitted,
-      textAlignVertical: TextAlignVertical.center,
-      decoration: InputDecoration(
-        hintText: hint,
-        constraints: const BoxConstraints.tightFor(height: _controlHeight),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        filled: true,
-        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        border: border(scheme.outlineVariant),
-        enabledBorder: border(scheme.outlineVariant),
-        focusedBorder: border(scheme.primary, 2),
-        suffixIcon: suffix,
-      ),
-    );
-  }
-}
-
-class _ObscureToggle extends StatelessWidget {
-  const _ObscureToggle({required this.obscured, required this.onPressed});
-
-  final bool obscured;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: obscured ? 'Show password' : 'Hide password',
-      icon: Icon(obscured ? Icons.visibility : Icons.visibility_off),
-    );
-  }
-}
-
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({
-    required this.label,
-    required this.onPressed,
-    this.busy = false,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return FilledButton(
-      onPressed: busy ? null : onPressed,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(_controlHeight),
-        shape: const RoundedRectangleBorder(borderRadius: _radius),
-        textStyle: Theme.of(context).textTheme.titleMedium,
-      ),
-      child: busy
-          ? SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: scheme.onSurface,
-                semanticsLabel: 'Loading',
-              ),
-            )
-          : Text(label),
-    );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({required this.connection, required this.onPressed});
-
-  final clerk.SocialConnection connection;
-  final VoidCallback? onPressed;
-
-  /// Monochrome logos that are black and need inverting on dark backgrounds.
-  static const _invertInDark = {
-    clerk.Strategy.oauthGithub,
-    clerk.Strategy.oauthApple,
-    clerk.Strategy.oauthX,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final invert =
-        theme.brightness == Brightness.dark &&
-        _invertInDark.contains(connection.strategy);
-    Widget logo = connection.logoUrl.isEmpty
-        ? const Icon(Icons.login, size: 28)
-        : Image.network(
-            connection.logoUrl,
-            width: 28,
-            height: 28,
-            errorBuilder: (_, _, _) => const Icon(Icons.login, size: 28),
-          );
-    if (invert) {
-      logo = ColorFiltered(
-        colorFilter: const ColorFilter.matrix([
-          -1, 0, 0, 0, 255, //
-          0, -1, 0, 0, 255, //
-          0, 0, -1, 0, 255, //
-          0, 0, 0, 1, 0, //
-        ]),
-        child: logo,
-      );
-    }
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(60),
-        shape: const RoundedRectangleBorder(borderRadius: _radius),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-        foregroundColor: theme.colorScheme.onSurface,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          logo,
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              connection.name,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        const Expanded(child: Divider()),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            'or',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider()),
-      ],
-    );
-  }
-}
-
-class _IdentifierChip extends StatelessWidget {
-  const _IdentifierChip({required this.identifier, required this.onChange});
-
-  final String identifier;
-  final VoidCallback? onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            identifier,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        TextButton(onPressed: onChange, child: const Text('Change')),
-      ],
-    );
-  }
-}
-
-class _TextLink extends StatelessWidget {
-  const _TextLink(this.label, {required this.onTap});
-
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-        ),
-        child: Text(label),
-      ),
-    );
-  }
-}
-
-class _SwitchLink extends StatelessWidget {
-  const _SwitchLink({
-    required this.prompt,
-    required this.action,
-    required this.onTap,
-  });
-
-  final String prompt;
-  final String action;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          prompt,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        TextButton(onPressed: onTap, child: Text(action)),
-      ],
-    );
   }
 }
