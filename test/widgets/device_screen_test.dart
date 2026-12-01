@@ -40,6 +40,27 @@ ApiClient _api() => ApiClient(
 );
 
 void main() {
+  testWidgets('a monitor screen holds Bluetooth only while it is open', (
+    tester,
+  ) async {
+    final ble = BleConnectionManager();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: AppServices(
+          api: _api(),
+          ble: ble,
+          child: DeviceDetailScreen(device: Device.fromJson(_device)),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(ble.leases, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(ble.leases, 0, reason: 'leaving the monitor lets the link go');
+  });
+
   testWidgets('monitor sections live in a bottom bar, not swipeable tabs', (
     tester,
   ) async {

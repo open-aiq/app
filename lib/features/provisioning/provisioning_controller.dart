@@ -6,6 +6,7 @@ import '../../api/api_client.dart';
 import '../../api/models.dart';
 import '../../errors.dart';
 import '../../ble/protocol.dart';
+import '../settings/monitor_maintenance.dart';
 
 enum ProvisioningStep {
   inspecting,
@@ -135,14 +136,7 @@ class ProvisioningController extends ChangeNotifier {
   Future<void> rotateAndResendKey() => _run(() async {
     final current = device;
     if (current == null) return;
-    final rotated = await api.rotateKey(current.id);
-    await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
-    final result = await session.save();
-    if (!result.ok && result.failure == SaveFailure.storage) {
-      throw BleProtocolException(
-        "The monitor couldn't save the new key. Try again.",
-      );
-    }
+    await MonitorMaintenance(session: session, api: api).replaceKey(current.id);
   });
 
   Future<void> retryVerify() => _verifyOnline();

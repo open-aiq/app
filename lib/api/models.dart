@@ -7,22 +7,54 @@ double _double(Object? value) => value is num ? value.toDouble() : 0;
 
 int _int(Object? value) => value is num ? value.toInt() : 0;
 
+/// A firmware update's state, as the backend names it: a badge's summary
+/// status (backend/internal/firmware/service.go) or an OTA job's status.
+enum OtaStatus {
+  upToDate('up_to_date'),
+  updateAvailable('update_available'),
+  approved('approved'),
+  downloading('downloading'),
+  installing('installing'),
+  succeeded('succeeded'),
+  failed('failed'),
+  cancelled('cancelled'),
+
+  /// A status this version of the app doesn't know yet.
+  unknown('');
+
+  const OtaStatus(this.wire);
+
+  /// The JSON value.
+  final String wire;
+
+  static OtaStatus parse(Object? value) => values.firstWhere(
+    (status) => status != unknown && status.wire == value,
+    orElse: () => unknown,
+  );
+
+  /// Approved, downloading or installing: the monitor has work to do.
+  bool get active =>
+      this == approved || this == downloading || this == installing;
+}
+
 /// Firmware-update badge state from `GET /devices` (`ota`).
 class OtaSummary {
   const OtaSummary({required this.status, this.version, this.progress});
 
   factory OtaSummary.fromJson(Map<String, dynamic> json) => OtaSummary(
-    status: json['status'] as String? ?? 'up_to_date',
+    status: json['status'] == null
+        ? OtaStatus.upToDate
+        : OtaStatus.parse(json['status']),
     version: json['version'] as String?,
     progress: json['progress'] as int?,
   );
 
-  /// up_to_date, update_available, approved, downloading, installing, failed.
-  final String status;
+  /// upToDate, updateAvailable, an active job's status, or failed.
+  final OtaStatus status;
   final String? version;
   final int? progress;
 
-  bool get needsAttention => status != 'up_to_date';
+  bool get needsAttention => status != OtaStatus.upToDate;
 }
 
 class Device {
@@ -191,7 +223,7 @@ class OtaJob {
   factory OtaJob.fromJson(Map<String, dynamic> json) => OtaJob(
     id: json['id'] as String,
     version: json['version'] as String? ?? '',
-    status: json['status'] as String,
+    status: OtaStatus.parse(json['status']),
     progress: _int(json['progress']),
     error: json['error'] as String?,
     updatedAt: _date(json['updated_at']),
@@ -200,14 +232,13 @@ class OtaJob {
   final String id;
   final String version;
 
-  /// approved, downloading, installing, succeeded, failed, cancelled.
-  final String status;
+  /// approved, downloading, installing, succeeded, failed or cancelled.
+  final OtaStatus status;
   final int progress;
   final String? error;
   final DateTime? updatedAt;
 
-  bool get active =>
-      status == 'approved' || status == 'downloading' || status == 'installing';
+  bool get active => status.active;
 }
 
 /// `GET /devices/{id}/ota`.
@@ -227,6 +258,33 @@ class DeviceOta {
   final String? currentVersion;
   final FirmwareRelease? available;
   final OtaJob? job;
+
+  /// The badge for this state, worked out the way the backend does for
+  /// `GET /devices` (firmware/service.go `summarize`), or null when the
+  /// monitor hasn't reported a version yet.
+  OtaSummary? get summary {
+    final job = this.job;
+    if (job != null && job.active) {
+      return OtaSummary(
+        status: job.status,
+        version: job.version,
+        progress: job.progress,
+      );
+    }
+    if (currentVersion == null) return null;
+    final available = this.available;
+    if (available == null) {
+      return const OtaSummary(status: OtaStatus.upToDate);
+    }
+    final failed =
+        job != null &&
+        job.status == OtaStatus.failed &&
+        job.version == available.version;
+    return OtaSummary(
+      status: failed ? OtaStatus.failed : OtaStatus.updateAvailable,
+      version: available.version,
+    );
+  }
 }
 
 class DeviceLogEntry {

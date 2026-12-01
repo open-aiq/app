@@ -25,25 +25,25 @@ class OtaBadge extends StatelessWidget {
     if (ota == null || !ota.needsAttention) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final (label, background, foreground, icon) = switch (ota.status) {
-      'update_available' => (
+      OtaStatus.updateAvailable => (
         'Update available',
         scheme.tertiaryContainer,
         scheme.onTertiaryContainer,
         Icons.system_update,
       ),
-      'approved' => (
+      OtaStatus.approved => (
         'Update queued',
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
         Icons.schedule,
       ),
-      'downloading' || 'installing' => (
+      OtaStatus.downloading || OtaStatus.installing => (
         'Updating ${ota.progress ?? 0}%',
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
         Icons.downloading,
       ),
-      'failed' => (
+      OtaStatus.failed => (
         'Update failed',
         scheme.errorContainer,
         scheme.onErrorContainer,

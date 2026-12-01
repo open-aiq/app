@@ -35,7 +35,7 @@ void main() {
         _wrap(
           OtaBadge(
             summary: const OtaSummary(
-              status: 'update_available',
+              status: OtaStatus.updateAvailable,
               version: '0.2.0',
             ),
             onTap: () => tapped = true,
@@ -49,14 +49,14 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           const OtaBadge(
-            summary: OtaSummary(status: 'downloading', progress: 40),
+            summary: OtaSummary(status: OtaStatus.downloading, progress: 40),
           ),
         ),
       );
       expect(find.text('Updating 40%'), findsOneWidget);
 
       await tester.pumpWidget(
-        _wrap(const OtaBadge(summary: OtaSummary(status: 'up_to_date'))),
+        _wrap(const OtaBadge(summary: OtaSummary(status: OtaStatus.upToDate))),
       );
       expect(find.byType(Container), findsNothing);
     },

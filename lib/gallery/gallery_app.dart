@@ -253,10 +253,10 @@ class GalleryScreen extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final (status, progress) in const [
-                ('update_available', null),
-                ('approved', null),
-                ('downloading', 42),
-                ('failed', null),
+                (OtaStatus.updateAvailable, null),
+                (OtaStatus.approved, null),
+                (OtaStatus.downloading, 42),
+                (OtaStatus.failed, null),
               ])
                 OtaBadge(
                   summary: OtaSummary(
