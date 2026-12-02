@@ -1,6 +1,7 @@
 // The BLE provisioning vocabulary: the service UUIDs and every command the
 // phone sends and every line the device sends back. Mirrors
-// device/src/ble/wire.rs; keep the two in step. Spec:
+// device/src/ble/wire/ (command.rs, reply.rs, error.rs, service.rs);
+// keep the two in step. Spec:
 // https://docs.air-iq.net/device/ble/
 //
 // Lines are `KEY` or `KEY:value`. test/ble/wire_test.dart pins every string.
