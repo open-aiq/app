@@ -147,7 +147,8 @@ const deviceErrorMessages = <String, String>{
 
 /// The keys of the JSON object in a `READING:{json}` line. The device
 /// builds it from the `LiveReading` fields in
-/// device/src/telemetry/mod.rs; a missing key means "no value yet".
+/// device/src/telemetry/mod.rs. A key set to null and a missing key both
+/// mean "no value yet" (the sensor hasn't read, or isn't fitted).
 abstract final class ReadingKey {
   static const pm1 = 'pm1_0';
   static const pm25 = 'pm2_5';

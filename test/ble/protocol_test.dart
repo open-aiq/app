@@ -78,6 +78,17 @@ void main() {
       expect(reading.aqi, 57);
       expect(reading.temperature, 24.5);
       expect(reading.humidity, isNull);
+      expect(reading.heatIndex, isNull);
+
+      // A missing key means the same as null: no value yet.
+      final partial = parseReading('READING:{"pm2_5":12,"uptime_ms":20000}')!;
+      expect(partial.pm25, 12);
+      expect(partial.pm1, isNull);
+      expect(partial.aqi, isNull);
+      expect(partial.temperature, isNull);
+      expect(partial.humidity, isNull);
+      expect(partial.heatIndex, isNull);
+
       expect(parseReading('READING:not json'), isNull);
       expect(parseReading('OK: live on'), isNull);
     });
