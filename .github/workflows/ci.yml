@@ -43,22 +43,28 @@ jobs:
         run: make ci:readme
 
   # The docs site reads this repository's code at build time. After a push
-  # to main, ask it to check its references against main, so a renamed file
-  # or symbol shows up before the next release, not after.
+  # to main, send it a code-push event; its refs.yml workflow checks the
+  # docs' code references against main, so a renamed file or symbol shows
+  # up before the next release, not after. A missed ping never fails CI.
   docs-refs:
     name: Ask docs to check code references
     if: github.event_name == 'push'
     needs: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - id: docs-app
         uses: actions/create-github-app-token@v2
+        continue-on-error: true
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: docs
+          permission-contents: write
       - name: Send code-push to docs
+        if: steps.docs-app.outputs.token != ''
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.docs-app.outputs.token }}
         run: |
