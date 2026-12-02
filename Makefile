@@ -31,7 +31,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test ci\:readme build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test ci\:readme readme\:check build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -103,15 +103,20 @@ lint\:check:
 lint\:fix:
 	dart fix --apply
 
-## test: Run unit and widget tests
+## test: Run unit and widget tests (the README check runs in readme:check)
 test:
-	$(FLUTTER) test
+	$(FLUTTER) test --exclude-tags readme
 
-## verify: Run format:check, lint:check and test
+## readme:check: Check README.md is a link stub to the docs site
+readme\:check:
+	$(FLUTTER) test --tags readme
+
+## verify: Run format:check, lint:check, test and readme:check
 verify:
 	@$(MAKE) --no-print-directory format:check
 	@$(MAKE) --no-print-directory lint:check
 	@$(MAKE) --no-print-directory test
+	@$(MAKE) --no-print-directory readme:check
 
 ## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test, ci:readme
 ci:
@@ -143,8 +148,8 @@ ci\:test:
 
 ## ci:readme: CI step: check README.md is a link stub to the docs site
 ci\:readme:
-	@$(CI_STEP) ci:readme "README stub" "flutter test test/readme_test.dart" \
-		$(FLUTTER) test test/readme_test.dart
+	@$(CI_STEP) ci:readme "README stub" "flutter test --tags readme" \
+		$(MAKE) --no-print-directory --silent readme:check
 
 ## build:apk: Build a release APK — make build:apk [ENV=production|local]
 build\:apk:
