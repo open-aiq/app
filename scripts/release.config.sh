@@ -29,9 +29,12 @@ preflight_extra() {
 	[ "$(build_number "$version")" -ge 1 ] || die "$next gives build number 0; use at least 0.0.1"
 }
 
-# The signing config isn't committed, so the worktree borrows it.
+# The signing config isn't committed, so the worktree borrows it. Packages
+# are fetched before make ci, as in CI, which runs make init first.
 prepare_worktree() {
 	cp "$1/android/key.properties" "$2/android/key.properties"
+	echo "==> Fetching packages in the worktree"
+	(cd "$2" && "$FLUTTER" pub get)
 }
 
 bump_version() {
