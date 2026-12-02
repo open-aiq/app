@@ -39,3 +39,5 @@ jobs:
         run: make ci:lint
       - name: Tests · flutter test
         run: make ci:test
+      - name: README · link stub to the docs site
+        run: make ci:readme

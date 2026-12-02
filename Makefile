@@ -31,7 +31,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test ci\:readme build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -113,12 +113,13 @@ verify:
 	@$(MAKE) --no-print-directory lint:check
 	@$(MAKE) --no-print-directory test
 
-## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test
+## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test, ci:readme
 ci:
 	@$(MAKE) --no-print-directory ci:flutter
 	@$(MAKE) --no-print-directory ci:format
 	@$(MAKE) --no-print-directory ci:lint
 	@$(MAKE) --no-print-directory ci:test
+	@$(MAKE) --no-print-directory ci:readme
 
 ## ci:flutter: CI step: check the installed Flutter is the pinned one
 ci\:flutter:
@@ -139,6 +140,11 @@ ci\:lint:
 ci\:test:
 	@$(CI_STEP) ci:test "Unit and widget tests" "flutter test" \
 		$(MAKE) --no-print-directory --silent test
+
+## ci:readme: CI step: check README.md is a link stub to the docs site
+ci\:readme:
+	@$(CI_STEP) ci:readme "README stub" "flutter test test/readme_test.dart" \
+		$(FLUTTER) test test/readme_test.dart
 
 ## build:apk: Build a release APK — make build:apk [ENV=production|local]
 build\:apk:
