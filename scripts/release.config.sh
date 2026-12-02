@@ -1,9 +1,14 @@
 # shellcheck shell=bash
 # App settings for scripts/release.sh (sourced, not run).
 #
-# Release file: the signed APK, open-aiq-vX.Y.Z.apk. Android versionCode and
-# iOS CFBundleVersion come from the version: 1.2.3 -> 10203, so they always
-# grow. Pre-releases share the number of their final version.
+# Release files:
+#   open-aiq-vX.Y.Z.apk             the signed APK. Android versionCode and iOS
+#                                   CFBundleVersion come from the version:
+#                                   1.2.3 -> 10203, so they always grow.
+#                                   Pre-releases share their final's number.
+#   prototype-mobile-vX.Y.Z.tar.gz  the gallery built for the web, served by
+#                                   the docs site at /prototype/mobile/ (docs
+#                                   `make prototype:sync` downloads it)
 
 COMPONENT=app
 VERSION_FILES="pubspec.yaml lib/config.dart"
@@ -45,6 +50,8 @@ build_artifacts() {
 		--build-number="$(build_number "$name")" \
 		--dart-define-from-file="$ENV_FILE"
 	cp build/app/outputs/flutter-apk/app-release.apk "$out/open-aiq-$next.apk"
+	make gallery:web FLUTTER="$FLUTTER" BASE_HREF=/prototype/mobile/ GALLERY_WEB_DIR=build/gallery_web
+	tar -czf "$out/prototype-mobile-$next.tar.gz" -C build/gallery_web .
 }
 
 # make cd:deploy. Nothing to deploy: the published GitHub release with its
