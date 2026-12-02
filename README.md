@@ -178,8 +178,11 @@ web's `make review`), a mock backend in
 Changes you make there last until you reload. Bluetooth isn't faked, so
 Bluetooth actions won't find a monitor.
 
-`make gallery:web` builds it for the hosted prototype, whose Mobile view loads
-`mobile/?screen=<key>`:
+`make gallery:web` builds it for the hosted
+[prototype](https://docs.air-iq.net/prototype/#mobile), whose Mobile view loads
+`mobile/?screen=<key>`. Each release attaches that build as
+`prototype-mobile-vX.Y.Z.tar.gz`, and the docs site serves the latest one at
+`/prototype/mobile/`.
 
 | Key | Screen |
 | --- | --- |
@@ -194,7 +197,7 @@ Bluetooth actions won't find a monitor.
 
 The keys live in `galleryScreens` in
 [`lib/gallery/gallery_app.dart`](lib/gallery/gallery_app.dart). The prototype's
-Screen picker (`frontend/prototype/index.html`) uses the same keys, so change
+Screen picker (`docs/public/prototype/index.html`) uses the same keys, so change
 them together.
 
 ## Layout

@@ -28,7 +28,7 @@ import 'mock_account_actions.dart';
 import 'mock_api.dart';
 
 /// The screens the gallery can open, by their `?screen=` key. The hosted
-/// prototype's Screen picker (`frontend/prototype/index.html`) uses the same
+/// prototype's Screen picker (`docs/public/prototype/index.html`) uses the same
 /// keys, so keep the two in step.
 const galleryScreens = [
   'gallery',
