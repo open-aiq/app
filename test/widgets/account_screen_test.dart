@@ -5,7 +5,7 @@ import 'package:app/features/account/settings_screen.dart';
 import 'package:app/gallery/mock_account_actions.dart';
 import 'package:app/theme.dart';
 import 'package:app/widgets/aiq_app_bar.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

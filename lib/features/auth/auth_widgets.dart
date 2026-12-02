@@ -1,5 +1,5 @@
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../tokens.g.dart';
 

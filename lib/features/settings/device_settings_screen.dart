@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../api/models.dart';
@@ -171,8 +171,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     final confirmed = await confirmDialog(
       context,
       title: 'Replace device key?',
-      message:
-          'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working right away.',
+      message: 'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working right away.',
       confirmLabel: 'Replace key',
     );
     if (!confirmed || !mounted) return;

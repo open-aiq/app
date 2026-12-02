@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
@@ -117,8 +117,7 @@ class _LiveTabState extends State<LiveTab> with AutomaticKeepAliveClientMixin {
         EmptyView(
           illustration: const MonitorIllustration(),
           title: 'See it live',
-          message:
-              "Connect over Bluetooth to watch it live while you're nearby. Temperature and humidity refresh every 20 seconds, particles and AQI every 5 minutes.",
+          message: "Connect over Bluetooth to watch it live while you're nearby. Temperature and humidity refresh every 20 seconds, particles and AQI every 5 minutes.",
           action: FilledButton.icon(
             onPressed: _starting ? null : _start,
             icon: const Icon(Icons.bluetooth_connected),

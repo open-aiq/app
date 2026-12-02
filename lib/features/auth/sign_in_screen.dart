@@ -1,18 +1,19 @@
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
-import 'package:clerk_flutter/clerk_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../widgets/wind_glyph.dart';
+import 'auth_scope.dart';
+import 'auth_state.dart';
 import 'auth_widgets.dart';
 import 'sign_in_factors.dart';
 
 /// Sign in or sign up with the same Clerk account used on the web dashboard.
 ///
-/// Clerk's prebuilt `ClerkAuthentication` widget has fixed sizes and ordering,
-/// so this screen drives `ClerkAuthState` directly. It covers what the Clerk
-/// instances enable: email + password, email codes, Google/GitHub, sign-up with
-/// email verification, password reset, and optional second factors / new-device
-/// verification. Errors surface through the app's `ClerkErrorListener`.
+/// The screen drives Clerk's client ([AuthState]) directly, with the app's
+/// own layout. It covers what the Clerk instances enable: email + password,
+/// email codes, Google/GitHub, sign-up with email verification, password
+/// reset, and optional second factors / new-device verification. Errors
+/// surface through the app's `AuthErrorListener`.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
 
@@ -50,18 +51,18 @@ class _SignInScreenState extends State<SignInScreen> {
   // ---------------------------------------------------------------------------
   // Actions
 
-  Future<void> _run(ClerkAuthState auth, Future<void> Function() fn) async {
+  Future<void> _run(AuthState auth, Future<void> Function() fn) async {
     if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
     try {
-      await auth.safelyCall(context, fn);
+      await auth.safelyCall(fn);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _oauth(ClerkAuthState auth, clerk.Strategy strategy) async {
+  Future<void> _oauth(AuthState auth, clerk.Strategy strategy) async {
     if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
@@ -73,7 +74,7 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  Future<void> _submitEmail(ClerkAuthState auth) {
+  Future<void> _submitEmail(AuthState auth) {
     final email = _email.text.trim();
     if (email.isEmpty) return Future.value();
     return _run(auth, () async {
@@ -93,7 +94,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  Future<void> _submitPassword(ClerkAuthState auth) {
+  Future<void> _submitPassword(AuthState auth) {
     if (_password.text.isEmpty) return Future.value();
     return _run(auth, () async {
       await auth.attemptSignIn(
@@ -104,7 +105,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  Future<void> _submitCode(ClerkAuthState auth) {
+  Future<void> _submitCode(AuthState auth) {
     final code = _code.text.trim();
     if (!_strategy.mightAccept(code)) return Future.value();
     return _run(auth, () async {
@@ -116,23 +117,25 @@ class _SignInScreenState extends State<SignInScreen> {
 
   /// After a first factor, Clerk may ask for a second factor or to verify a new
   /// device. Pick the most convenient factor and send its code if needed.
-  Future<void> _prepareSecondStage(ClerkAuthState auth) async {
+  Future<void> _prepareSecondStage(AuthState auth) async {
     final signIn = auth.signIn;
     if (signIn == null) return;
     if (signIn.needsSecondFactor || signIn.needsClientTrust) {
-      final strategy =
-          preferredStrategy(signIn.factorsFor(clerk.Stage.second), const [
-            clerk.Strategy.totp,
-            clerk.Strategy.emailCode,
-            clerk.Strategy.phoneCode,
-            clerk.Strategy.backupCode,
-          ]);
+      final strategy = preferredStrategy(
+        signIn.factorsFor(clerk.Stage.second),
+        const [
+          clerk.Strategy.totp,
+          clerk.Strategy.emailCode,
+          clerk.Strategy.phoneCode,
+          clerk.Strategy.backupCode,
+        ],
+      );
       await _switchTo(auth, strategy);
     }
   }
 
   /// Make [strategy] the active factor, sending a code when it needs one.
-  Future<void> _switchTo(ClerkAuthState auth, clerk.Strategy strategy) async {
+  Future<void> _switchTo(AuthState auth, clerk.Strategy strategy) async {
     _code.clear();
     setState(() => _strategy = strategy);
     var signIn = auth.signIn;
@@ -157,11 +160,11 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  Future<void> _resendCode(ClerkAuthState auth) => _run(auth, () async {
+  Future<void> _resendCode(AuthState auth) => _run(auth, () async {
     await auth.resendCode(_strategy);
   });
 
-  Future<void> _startOver(ClerkAuthState auth, {_Mode? mode}) =>
+  Future<void> _startOver(AuthState auth, {_Mode? mode}) =>
       _run(auth, () async {
         _password.clear();
         _code.clear();
@@ -173,7 +176,7 @@ class _SignInScreenState extends State<SignInScreen> {
         }
       });
 
-  Future<void> _submitSignUp(ClerkAuthState auth) {
+  Future<void> _submitSignUp(AuthState auth) {
     final email = _email.text.trim();
     final password = _password.text;
     if (email.isEmpty || password.isEmpty) return Future.value();
@@ -201,7 +204,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  Future<void> _submitSignUpCode(ClerkAuthState auth) {
+  Future<void> _submitSignUpCode(AuthState auth) {
     final code = _code.text.trim();
     if (!clerk.Strategy.emailCode.mightAccept(code)) return Future.value();
     return _run(auth, () async {
@@ -209,7 +212,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  Future<void> _sendResetCode(ClerkAuthState auth) {
+  Future<void> _sendResetCode(AuthState auth) {
     final email = _email.text.trim();
     if (email.isEmpty) return Future.value();
     return _run(auth, () async {
@@ -225,7 +228,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  Future<void> _submitReset(ClerkAuthState auth) {
+  Future<void> _submitReset(AuthState auth) {
     final code = _code.text.trim();
     if (_password.text.isEmpty ||
         !clerk.Strategy.resetPasswordEmailCode.mightAccept(code)) {
@@ -253,7 +256,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = ClerkAuth.of(context);
+    final auth = AuthScope.of(context);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxTextScale,
       child: Scaffold(
@@ -290,7 +293,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  List<Widget> _buildStep(BuildContext context, ClerkAuthState auth) {
+  List<Widget> _buildStep(BuildContext context, AuthState auth) {
     switch (_mode) {
       case _Mode.resetPassword:
         return _resetStep(context, auth);
@@ -313,7 +316,7 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  List<Widget> _emailStep(BuildContext context, ClerkAuthState auth) => [
+  List<Widget> _emailStep(BuildContext context, AuthState auth) => [
     const AuthTitle('Sign in'),
     AuthField(
       controller: _email,
@@ -337,7 +340,7 @@ class _SignInScreenState extends State<SignInScreen> {
     ),
   ];
 
-  List<Widget> _firstFactorStep(BuildContext context, ClerkAuthState auth) {
+  List<Widget> _firstFactorStep(BuildContext context, AuthState auth) {
     final signIn = auth.signIn!;
     final identifier = signIn.identifier ?? _email.text.trim();
     final hasEmailCode =
@@ -415,7 +418,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   List<Widget> _secondFactorStep(
     BuildContext context,
-    ClerkAuthState auth,
+    AuthState auth,
     clerk.SignIn signIn,
   ) {
     final others = signIn
@@ -447,7 +450,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   /// Code field, Verify button and (for sent codes) a resend link.
   List<Widget> _codeEntry(
-    ClerkAuthState auth, {
+    AuthState auth, {
     required String message,
     required VoidCallback onSubmit,
     bool canResend = true,
@@ -479,7 +482,7 @@ class _SignInScreenState extends State<SignInScreen> {
     ];
   }
 
-  List<Widget> _signUpStep(BuildContext context, ClerkAuthState auth) => [
+  List<Widget> _signUpStep(BuildContext context, AuthState auth) => [
     const AuthTitle('Create account'),
     AuthField(
       controller: _email,
@@ -515,7 +518,7 @@ class _SignInScreenState extends State<SignInScreen> {
     ),
   ];
 
-  List<Widget> _signUpCodeStep(BuildContext context, ClerkAuthState auth) {
+  List<Widget> _signUpCodeStep(BuildContext context, AuthState auth) {
     final email = auth.signUp?.emailAddress ?? _email.text.trim();
     return [
       const AuthTitle('Verify your email'),
@@ -551,7 +554,7 @@ class _SignInScreenState extends State<SignInScreen> {
     ];
   }
 
-  List<Widget> _resetStep(BuildContext context, ClerkAuthState auth) {
+  List<Widget> _resetStep(BuildContext context, AuthState auth) {
     if (!_resetCodeSent) {
       return [
         const AuthTitle('Reset password'),
@@ -619,7 +622,7 @@ class _SignInScreenState extends State<SignInScreen> {
     ];
   }
 
-  List<Widget> _socialSection(ClerkAuthState auth) {
+  List<Widget> _socialSection(AuthState auth) {
     final connections = auth.env.socialConnections;
     if (connections.isEmpty) return const [];
     return [

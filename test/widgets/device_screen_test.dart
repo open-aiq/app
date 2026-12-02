@@ -10,7 +10,7 @@ import 'package:app/widgets/soft_card.dart';
 import 'package:app/services.dart';
 import 'package:app/theme.dart';
 import 'package:app/widgets/monitor_illustration.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../errors.dart';
@@ -351,8 +351,7 @@ class _LocationStepState extends State<_LocationStep> {
     } catch (e) {
       _locationError = friendlyError(
         e,
-        fallback:
-            "Couldn't get this phone's location. Enter the coordinates instead.",
+        fallback: "Couldn't get this phone's location. Enter the coordinates instead.",
       );
     } finally {
       if (mounted) setState(() => _locating = false);
@@ -368,8 +367,7 @@ class _LocationStepState extends State<_LocationStep> {
         lat != null && lon != null && lat.abs() <= 90 && lon.abs() <= 180;
     return _StepScaffold(
       title: 'Where is it?',
-      subtitle:
-          'Each reading carries this location. It only appears publicly if you share the exact location.',
+      subtitle: 'Each reading carries this location. It only appears publicly if you share the exact location.',
       children: [
         SectionCard(
           children: [
@@ -510,8 +508,7 @@ class _DoneStep extends StatelessWidget {
     return EmptyView(
       illustration: const MonitorIllustration(),
       title: '${controller.device?.name ?? 'Your monitor'} is online',
-      message:
-          "You'll see a new reading every 10 minutes, and live ones whenever you're nearby over Bluetooth.",
+      message: "You'll see a new reading every 10 minutes, and live ones whenever you're nearby over Bluetooth.",
       action: FilledButton(
         onPressed: () => Navigator.of(context).pop(true),
         child: const Text('Done'),

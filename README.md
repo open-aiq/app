@@ -43,6 +43,11 @@ The backend must accept native Clerk tokens, which have no `azp` claim. Set
 `CLERK_ALLOW_NATIVE_CLIENTS=true` in its environment, and enable the Native API
 in the Clerk dashboard.
 
+Sign-in runs on Clerk's Dart client (`clerk_auth`) with the app's own screens,
+in [`lib/features/auth/`](lib/features/auth). Your session stays in the iOS
+Keychain or Android's encrypted storage, never in a plain file. Google and
+GitHub open in an in-app web view and come back on their own.
+
 ## Bluetooth
 
 - The protocol lives in [`lib/ble/protocol.dart`](lib/ble/protocol.dart) and
@@ -67,8 +72,14 @@ in the Clerk dashboard.
 
 Run `make help` for every command.
 
+The app is pinned to one Flutter release: `environment.flutter` in
+[`pubspec.yaml`](pubspec.yaml). CI installs exactly that, and `make init` and
+`make ci` stop with a short note if yours is different. To upgrade Flutter,
+raise it there, then fix whatever `make ci` finds. A new Flutter can also need
+newer Gradle or Android Gradle Plugin versions, so try `make build:apk` too.
+
 ```sh
-make init                  # flutter pub get + toolchain check
+make init                  # check the pinned Flutter, then flutter pub get
 make devices               # find your phone's device id
 make dev                   # run against the backend on this machine (cd ../backend && make dev)
 make dev:prod              # run against production
