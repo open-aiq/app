@@ -51,13 +51,13 @@ class BleLineTransport implements LineTransport {
       final service = services.firstWhere(
         (service) => service.uuid == Guid(nusServiceUuid),
         orElse: () =>
-            throw BleProtocolException('This is not an Open AIQ device.'),
+            throw BleProtocolException("That isn't an Open AIQ monitor."),
       );
       BluetoothCharacteristic characteristic(String uuid) =>
           service.characteristics.firstWhere(
             (c) => c.uuid == Guid(uuid),
             orElse: () => throw BleProtocolException(
-              'The device firmware is not compatible.',
+              "This monitor's firmware doesn't work with the app.",
             ),
           );
       final rx = characteristic(nusRxUuid);
@@ -68,11 +68,18 @@ class BleLineTransport implements LineTransport {
       final subscriptions = <StreamSubscription<dynamic>>[
         tx.onValueReceived.listen((bytes) {
           for (final line in assembler.push(bytes)) {
-            lines.add(line);
+            if (!lines.isClosed) lines.add(line);
           }
         }),
       ];
       device.cancelWhenDisconnected(subscriptions.first);
+      // End the line stream when the link drops, so a command waiting for a
+      // reply fails right away instead of at its timeout.
+      subscriptions.add(
+        device.connectionState
+            .where((state) => state == BluetoothConnectionState.disconnected)
+            .listen((_) => lines.close()),
+      );
       await tx.setNotifyValue(true);
 
       final payload = (device.mtuNow - 3).clamp(20, 244);
@@ -85,14 +92,23 @@ class BleLineTransport implements LineTransport {
 
   @override
   Future<void> writeLine(String line) async {
+    if (_lines.isClosed || device.isDisconnected) {
+      throw BleProtocolException.disconnected();
+    }
     final bytes = utf8.encode('$line\n');
-    for (var offset = 0; offset < bytes.length; offset += _payload) {
-      final end = (offset + _payload).clamp(0, bytes.length);
-      await _rx.write(
-        bytes.sublist(offset, end),
-        withoutResponse: false,
-        timeout: 95,
-      );
+    try {
+      for (var offset = 0; offset < bytes.length; offset += _payload) {
+        final end = (offset + _payload).clamp(0, bytes.length);
+        await _rx.write(
+          bytes.sublist(offset, end),
+          withoutResponse: false,
+          timeout: 95,
+        );
+      }
+    } on FlutterBluePlusException {
+      // A write to a dropped link fails with a raw platform error.
+      if (device.isDisconnected) throw BleProtocolException.disconnected();
+      rethrow;
     }
   }
 

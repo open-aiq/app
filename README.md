@@ -4,15 +4,16 @@ Flutter companion app for Open AIQ air monitors (ESP32-S3 Rust firmware).
 
 - **Sign in** with the same Clerk account as the web dashboard.
 - **Add a monitor over Bluetooth.** Pair with a passkey, register it in your
-  account if it is new (the device key goes straight to the monitor), send WiFi
-  and the phone's location, then wait for the first reading online. That can
-  take 3 to 5 minutes, because the monitor samples the air first.
+  account if it's new (the device key goes straight to the monitor), send WiFi
+  and the phone's location, then wait for the first reading online. That's
+  usually within a minute or two, and up to about 5 minutes, because the
+  monitor samples the air first.
 - **Live readings.** Over BLE, temperature and humidity refresh every 20 s.
   Particles and AQI change every 5 minutes, because the monitor rests its
-  particle sensor between 60 s sampling bursts. The online view sits alongside
+  particle sensor between 60 s sampling bursts. The Overview tab sits alongside
   (last-hour average, history chart).
-- **Every portal setting.** Name, outdoor, public, location sharing, rotate key
-  (re-provisioned in the same step) and delete. Settings stored on the monitor
+- **Every dashboard setting.** Name, outdoor, public, location sharing, replace
+  the device key (sent to the monitor in the same step) and delete. Settings stored on the monitor
   itself: WiFi, location, details and factory reset.
 - **Firmware updates.** An "Update available" badge, owner approval, and
   progress while the monitor downloads and installs.
@@ -47,10 +48,13 @@ in the Clerk dashboard.
 - The protocol lives in [`lib/ble/protocol.dart`](lib/ble/protocol.dart) and
   must stay in sync with `device/src/ble/mod.rs`, `device/src/main.rs` and
   `device/README.md`.
-- The monitor only advertises in pairing mode: hold both buttons for 3 s, or
-  type `BTN:PAIR` in the serial monitor.
+- The monitor only advertises in pairing mode: hold the pair button for 3 s,
+  or type `BTN:PAIR` in the serial monitor. Pairing mode lasts 5 minutes.
 - Every command requires passkey pairing. The 6-digit code is shown on the
   monitor's screen and in its serial log.
+- One connection is shared by the monitor's screens (Live, Settings,
+  firmware). It closes when you leave the monitor or the add-monitor wizard
+  (`BleLease` in [`lib/ble/connection_manager.dart`](lib/ble/connection_manager.dart)).
 - **iOS 18+** uses AccessorySetupKit (`ios/Runner/AppDelegate.swift`, channel
   `org.openaiq/accessory_setup`). A system sheet picks the monitor, so there is
   no general Bluetooth permission prompt. Earlier iOS versions and Android use a
@@ -76,22 +80,59 @@ make build:apk             # release APK; ENV=local builds against the local bac
 make build:ios             # unsigned iOS build
 ```
 
+The tests run the protocol, the API client and the provisioning wizard against
+an in-memory monitor emulator ([`test/support/fake_device.dart`](test/support/fake_device.dart))
+and a mocked HTTP backend.
+
 ## Releases
 
-Releases follow the other Open AIQ repositories: SemVer tags with a `v` prefix,
-cut from a clean `main`, with GitHub release notes generated from commits.
+`main` only takes PRs, and nothing on it ships by itself. A release is a
+branch: `make release` cuts `release/vX.Y.Z`, and merging its PR into `deploy`
+ships it.
 
 ```sh
-make release                    # prompts for major/minor/patch/x.y.z
-make release version=minor
-make release version=1.2.0-rc.1
+make release version=patch info="Pair copy"
+make release version=0.4.7 info="Pair copy" commit=abc1234   # an older commit on main
 ```
 
-`scripts/release.sh` verifies the app, builds the signed APK into `dist/` with a
-`SHA256SUMS` file, sets `version:` in `pubspec.yaml`, commits "Release vX.Y.Z",
-tags it, pushes branch and tag together, and creates the GitHub release with
-the APK attached. The build number (Android `versionCode`, iOS
-`CFBundleVersion`) is derived from the version: `1.2.3` becomes `10203`.
+Everything is built on your Mac:
+
+1. **Checks.** You're on `main`, the commit is on `origin/main` and holds
+   everything already on `deploy`, the version is new and higher, and its
+   major.minor is in the docs
+   [version registry](https://docs.air-iq.net/versions.json). A new major or
+   minor has to be registered there first. `info` is the 1-3 word label on the
+   releases page.
+2. **A release branch.** A temporary worktree at that commit, on
+   `release/vX.Y.Z`, with `deploy` merged in so the PR merges cleanly. Your
+   checkout and its uncommitted work aren't touched.
+3. **Build.** `pubspec.yaml` and `appVersion` in `lib/config.dart` (shown on the Settings screen) get the new version, then `make ci`, then the signed APK. The build number (Android `versionCode`, iOS `CFBundleVersion`) comes from the version: `1.2.3` becomes `10203`.
+4. **Tag and draft.** One commit, `Release vX.Y.Z: <info>`, and an annotated
+   tag. Branch and tag are pushed together, and a draft GitHub release gets
+   the files plus `SHA256SUMS`.
+
+Actions then opens the PR into `deploy`, and its `release-guard` check makes
+sure it's a clean release. Merge it with **Create a merge commit**: that
+publishes the release, which is the delivery for the app, and tells the docs site, which lists the release
+with its label. To drop a release, close the PR instead; the tag stays, so the
+next release takes a higher version.
+
+Every stage runs through make, so Actions and your Mac run the same
+thing. `make ci` is what every PR into `main` has to pass
+(`make ci:<step>` runs one step), and `make release` runs it too. After
+the tag, Actions runs the `make cd:*` targets from
+[`scripts/cd.mk`](scripts/cd.mk); `make help` lists them.
+
+Once a release ships, Actions merges `deploy` back into `main`
+(`make cd:backmerge`), so `main` has the release commit and the next
+release merges cleanly. Its message carries `[skip ci]`, so CI doesn't run
+again on code it already checked.
+
+`DRY_RUN=1 make release ...` runs every step up to the tag, then throws it
+away. [`scripts/release.sh`](scripts/release.sh) is the same in every Open AIQ
+repository; this one's settings and build steps are in
+[`scripts/release.config.sh`](scripts/release.config.sh). It needs an
+authenticated [`gh`](https://cli.github.com) CLI.
 
 ### Android signing
 
@@ -106,11 +147,7 @@ cp android/key.properties.example android/key.properties   # then fill in path a
 `android/key.properties` and keystores are git-ignored. Without them, local
 release builds fall back to the debug key and `make release` refuses to run.
 
-The tests run the protocol, the API client and the provisioning wizard against
-an in-memory device emulator ([`test/support/fake_device.dart`](test/support/fake_device.dart))
-and a mocked HTTP backend.
-
-### Look and feel
+## Look and feel
 
 Colors, radii, motion and AQI bands come from the shared design tokens in
 `docs/src/data/tokens.json`. Change them there and run `make tokens:sync` in
@@ -118,7 +155,7 @@ Colors, radii, motion and AQI bands come from the shared design tokens in
 page is the spec for the monitor card, the view inside a monitor and the shared
 states. `make gallery` shows the app's versions so you can compare them.
 
-### Gallery and prototype
+## Gallery and prototype
 
 `make gallery` runs [`lib/main_gallery.dart`](lib/main_gallery.dart) with no
 sign-in or network. It opens on the component gallery, and it can also open the
@@ -130,8 +167,11 @@ web's `make review`), a mock backend in
 Changes you make there last until you reload. Bluetooth isn't faked, so
 Bluetooth actions won't find a monitor.
 
-`make gallery:web` builds it for the hosted prototype, whose Mobile view loads
-`mobile/?screen=<key>`:
+`make gallery:web` builds it for the hosted
+[prototype](https://docs.air-iq.net/prototype/#mobile), whose Mobile view loads
+`mobile/?screen=<key>`. Each release attaches that build as
+`prototype-mobile-vX.Y.Z.tar.gz`, and the docs site serves the latest one at
+`/prototype/mobile/`.
 
 | Key | Screen |
 | --- | --- |
@@ -146,19 +186,19 @@ Bluetooth actions won't find a monitor.
 
 The keys live in `galleryScreens` in
 [`lib/gallery/gallery_app.dart`](lib/gallery/gallery_app.dart). The prototype's
-Screen picker (`frontend/prototype/index.html`) uses the same keys, so change
+Screen picker (`docs/public/prototype/index.html`) uses the same keys, so change
 them together.
 
-### Layout
+## Layout
 
 ```text
 lib/
   api/            Backend client and models (Clerk bearer token, problem+json errors)
   ble/            Protocol (pure Dart), FlutterBluePlus transport, discovery, connection manager
-  features/       account, auth, devices, device_detail (online + live), provisioning, settings, firmware, logs
+  features/       account, auth, devices, device_detail (overview, live), provisioning, settings, firmware, logs
   gallery/        Mock-data gallery and prototype screens for `make gallery`
-  widgets/        Monitor card, AQI tiles, OTA badge, loading/empty/error states
-  aqi.dart        US EPA bands, from the shared design tokens
+  widgets/        Monitor card, AQI tiles and chart, WiFi picker, status pills, polling, loading/empty/error states
+  aqi.dart        US EPA breakpoints, with Open AIQ's band names, from the shared design tokens
   theme.dart      Sand & Sage theme, built from tokens.g.dart
   tokens.g.dart   Generated from docs/src/data/tokens.json; don't edit
 ```

@@ -1,32 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
-import '../firmware/firmware_screen.dart' show FirmwareSection;
+import '../../widgets/status_pill.dart';
+import '../../widgets/wifi_picker.dart';
+import '../firmware/firmware_screen.dart' show FirmwareSection, OtaState;
 import '../provisioning/connect_screen.dart';
 import '../provisioning/provisioning_screen.dart' show currentPosition;
+import 'monitor_maintenance.dart';
 import '../../tokens.g.dart';
+import '../../theme.dart';
 
-/// Everything the web portal can change, plus settings that live on the
-/// monitor itself and need a Bluetooth connection.
-///
-/// Pops the updated [Device], or [deleted] after deletion.
-/// Name, sharing, WiFi, location and maintenance for one monitor. Shown as
-/// the Settings tab of the monitor screen.
+/// The Settings tab of the monitor screen: everything the web dashboard can
+/// change (name, sharing, delete), plus settings that live on the monitor
+/// itself and need a Bluetooth connection (WiFi, location, device key,
+/// firmware, factory reset).
 class DeviceSettingsView extends StatefulWidget {
   const DeviceSettingsView({
     super.key,
     required this.device,
+    this.ota,
     required this.onChanged,
     required this.onDeleted,
   });
 
   final Device device;
+
+  /// The monitor screen's firmware state; see [FirmwareSection.ota].
+  final OtaState? ota;
 
   /// Called with the saved device after a successful save.
   final ValueChanged<Device> onChanged;
@@ -40,9 +46,11 @@ class DeviceSettingsView extends StatefulWidget {
 
 class _DeviceSettingsViewState extends State<DeviceSettingsView> {
   late final _name = TextEditingController(text: widget.device.name);
-  late bool _outdoor = widget.device.isOutdoor;
-  late bool _public = widget.device.isPublic;
-  late bool _locationPublic = widget.device.isLocationPublic;
+  late Sharing _sharing = (
+    outdoor: widget.device.isOutdoor,
+    public: widget.device.isPublic,
+    locationPublic: widget.device.isPublic && widget.device.isLocationPublic,
+  );
   late Device _device = widget.device;
   bool _saving = false;
   String? _error;
@@ -57,13 +65,13 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
 
   bool get _dirty =>
       _name.text.trim() != _device.name ||
-      _outdoor != _device.isOutdoor ||
-      _public != _device.isPublic ||
-      (_public && _locationPublic) != _device.isLocationPublic;
+      _sharing.outdoor != _device.isOutdoor ||
+      _sharing.public != _device.isPublic ||
+      _sharing.locationPublic != (_device.isPublic && _device.isLocationPublic);
 
-  void _snack(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _snack(String message) {
+    if (mounted) showSnack(context, message);
+  }
 
   Future<void> _copyDeviceId() async {
     await Clipboard.setData(ClipboardData(text: _device.deviceId));
@@ -85,9 +93,9 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       final updated = await AppServices.of(context).api.updateDevice(
         _device.id,
         name: name,
-        isOutdoor: _outdoor,
-        isPublic: _public,
-        isLocationPublic: _public && _locationPublic,
+        isOutdoor: _sharing.outdoor,
+        isPublic: _sharing.public,
+        isLocationPublic: _sharing.locationPublic,
       );
       if (!mounted) return;
       setState(() => _device = updated);
@@ -117,29 +125,22 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     setState(() => _bleBusy = label);
     try {
       await action(session);
-    } on BleProtocolException catch (e) {
-      setState(() => _bleError = e.message);
-    } on ApiException catch (e) {
-      setState(() => _bleError = e.message);
     } catch (e) {
-      setState(() => _bleError = '$label failed: $e');
+      if (mounted) {
+        setState(
+          () => _bleError = friendlyError(
+            e,
+            fallback: '$label failed. Try again.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _bleBusy = null);
     }
   }
 
-  Future<void> _saveOnDevice(AiqSession session) async {
-    final ble = AppServices.of(context).ble;
-    final result = await session.save();
-    if (!result.ok) {
-      throw BleProtocolException(
-        result.failure == SaveFailure.wifi
-            ? 'Saved, but the monitor could not join WiFi. Check the network and password.'
-            : 'The monitor could not store the settings.',
-      );
-    }
-    await ble.refreshInfo();
-  }
+  MonitorMaintenance _maintenance(AiqSession session) =>
+      MonitorMaintenance(session: session, api: AppServices.of(context).api);
 
   Future<void> _changeWifi() => _withDevice('Changing WiFi', (session) async {
     final networks = await session.scanWifi();
@@ -149,44 +150,39 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       isScrollControlled: true,
       builder: (_) => _WifiSheet(networks: networks),
     );
-    if (choice == null) return;
-    await session.setWifi(choice.$1, choice.$2);
-    await _saveOnDevice(session);
+    if (choice == null || !mounted) return;
+    final ble = AppServices.of(context).ble;
+    await _maintenance(session).setWifi(choice.$1, choice.$2);
+    await ble.refreshInfo();
     _snack('Monitor joined ${choice.$1}');
   });
 
   Future<void> _updateLocation() =>
       _withDevice('Updating location', (session) async {
+        final maintenance = _maintenance(session);
+        final ble = AppServices.of(context).ble;
         final position = await currentPosition();
-        await session.setLocation(position.latitude, position.longitude);
-        await _saveOnDevice(session);
+        await maintenance.setLocation(position.latitude, position.longitude);
+        await ble.refreshInfo();
         _snack('Location updated');
       });
 
-  Future<void> _rotateKey() async {
+  Future<void> _replaceKey() async {
     final confirmed = await confirmDialog(
       context,
-      title: 'Rotate device key?',
+      title: 'Replace device key?',
       message:
-          'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working immediately.',
-      confirmLabel: 'Rotate key',
+          'A new secret key is created and sent to the monitor over Bluetooth. The old key stops working right away.',
+      confirmLabel: 'Replace key',
     );
     if (!confirmed || !mounted) return;
-    await _withDevice('Rotating key', (session) async {
-      // Only rotate while connected, so the monitor receives the new key right away.
-      final rotated = await AppServices.of(context).api.rotateKey(_device.id);
-      await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
-      final result = await session.save();
-      if (!result.ok && result.failure == SaveFailure.storage) {
-        throw BleProtocolException(
-          'The monitor could not store the new key. Rotate again while connected.',
-        );
-      }
-      _snack('Device key rotated');
+    await _withDevice('Replacing the key', (session) async {
+      await _maintenance(session).replaceKey(_device.id);
+      _snack('Device key replaced');
     });
   }
 
-  Future<void> _showInfo() => _withDevice('Reading device info', (
+  Future<void> _showInfo() => _withDevice('Reading monitor details', (
     session,
   ) async {
     final info = await AppServices.of(context).ble.refreshInfo();
@@ -200,7 +196,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Firmware: ${info.firmwareVersion}'),
-            Text('Device id: ${info.deviceId}'),
+            Text('Device ID: ${info.deviceId}'),
             Text('MAC: ${info.mac}'),
             Text(
               'WiFi: ${info.wifiConnected ? 'connected to ${info.ssid} (${info.ip})' : 'disconnected'}',
@@ -228,7 +224,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
       title: 'Factory reset the monitor?',
       message:
           'WiFi, location, credentials and Bluetooth pairings are erased from the monitor. '
-          'It stops uploading until it is set up again. The device stays in your account.',
+          "It stops uploading until it's set up again. It stays in your account.",
       confirmLabel: 'Reset',
       destructive: true,
     );
@@ -321,37 +317,15 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                   icon: const Icon(Icons.copy_outlined, size: 20),
                 ),
               ),
-              SectionSwitch(
-                icon: const Icon(Icons.park_outlined),
-                title: 'Installed outdoors',
-                value: _outdoor,
-                onChanged: (value) => setState(() => _outdoor = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.public),
-                title: 'Share data publicly',
-                subtitle: 'Readings appear on the public map',
-                value: _public,
-                onChanged: (value) => setState(() => _public = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.place_outlined),
-                title: 'Share exact location',
-                subtitle: _public
-                    ? 'Shown on the public map'
-                    : 'Turn on public sharing first',
-                value: _public && _locationPublic,
-                onChanged: _public
-                    ? (value) => setState(() => _locationPublic = value)
-                    : null,
+              ...sharingSwitches(
+                value: _sharing,
+                onChanged: (sharing) => setState(() => _sharing = sharing),
               ),
             ],
           ),
           InlineError(_error),
           AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : AiqMotion.resize,
+            duration: calmDuration(context, AiqMotion.resize),
             curve: Curves.easeInOutCubic,
             child: _dirty || _saving
                 ? Padding(
@@ -364,7 +338,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                 : const SizedBox(width: double.infinity),
           ),
           const SectionLabel('Firmware'),
-          FirmwareSection(device: _device),
+          FirmwareSection(device: _device, ota: widget.ota),
           SectionLabel(
             'On the monitor',
             trailing: ListenableBuilder(
@@ -379,9 +353,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
             child: Text(
               'These need a Bluetooth connection. Put the monitor in pairing mode first.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.mutedSmall,
             ),
           ),
           if (_bleBusy != null)
@@ -413,7 +385,7 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                 icon: const Icon(Icons.key_outlined),
                 title: 'Replace device key',
                 subtitle: 'The old key stops working right away',
-                onTap: _rotateKey,
+                onTap: _replaceKey,
                 enabled: idle,
               ),
               SectionRow(
@@ -458,37 +430,16 @@ class _BleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: connected
-            ? scheme.secondaryContainer
-            : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            connected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
-            size: 14,
-            color: connected
-                ? scheme.onSecondaryContainer
-                : scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            connected ? 'Connected' : 'Not connected',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: connected
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+    final scheme = Theme.of(context).colorScheme;
+    return StatusPill(
+      label: connected ? 'Connected' : 'Not connected',
+      icon: connected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
+      background: connected
+          ? scheme.secondaryContainer
+          : scheme.surfaceContainerHigh,
+      foreground: connected
+          ? scheme.onSecondaryContainer
+          : scheme.onSurfaceVariant,
     );
   }
 }
@@ -507,6 +458,13 @@ class _WifiSheetState extends State<_WifiSheet> {
   final _password = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // "Send to monitor" depends on a network name.
+    _ssid.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _ssid.dispose();
     _password.dispose();
@@ -520,32 +478,16 @@ class _WifiSheetState extends State<_WifiSheet> {
       child: SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
+          padding: pagePadding,
           children: [
             Text(
               'Choose WiFi network',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            for (final network in widget.networks)
-              ListTile(
-                selected: network.ssid == _ssid.text,
-                leading: Icon(
-                  network.secured ? Icons.wifi_password : Icons.wifi,
-                ),
-                title: Text(network.ssid),
-                onTap: () => setState(() => _ssid.text = network.ssid),
-              ),
-            TextField(
-              controller: _ssid,
-              decoration: const InputDecoration(
-                labelText: 'Network name (SSID)',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password'),
+            WifiPicker(
+              networks: widget.networks,
+              ssid: _ssid,
+              password: _password,
             ),
             const SizedBox(height: 16),
             FilledButton(
@@ -588,13 +530,13 @@ class _DeleteDialogState extends State<_DeleteDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Delete device?'),
+      title: const Text('Delete monitor?'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'This permanently deletes "${widget.name}" and all of its readings and logs.'
+            'This permanently deletes "${widget.name}" with its readings, logs and update history.'
             '${widget.connected ? ' The connected monitor is also factory reset.' : ''}',
           ),
           const SizedBox(height: 12),

@@ -1,6 +1,7 @@
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
-/// Build-time configuration, supplied with `--dart-define` (see README.md).
+/// Build-time configuration from `env/<env>.json`, which `make dev` and the
+/// build targets pass with `--dart-define-from-file` (see README.md).
 class AppConfig {
   AppConfig._();
 
@@ -22,7 +23,7 @@ class AppConfig {
   );
 
   /// Shown on the Settings screen. `make release` keeps it in step with pubspec.yaml.
-  static const appVersion = '0.4.4';
+  static const appVersion = '0.4.5';
 
   /// FlutterBluePlus 2.x requires declaring a license on connect. `nonprofit`
   /// covers personal, nonprofit and educational use; a for-profit organization

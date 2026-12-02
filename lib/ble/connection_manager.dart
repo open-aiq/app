@@ -8,7 +8,13 @@ import 'protocol.dart';
 
 /// Holds the single active BLE session so every screen (live data, settings,
 /// firmware) reuses one connection to the device.
+///
+/// Screens that use the connection hold a [BleLease] while they're open.
+/// When the last one is released, the manager disconnects, so the link
+/// never outlives the screens that need it (and the monitor's Bluetooth is
+/// free for the next phone).
 class BleConnectionManager extends ChangeNotifier {
+  int _leases = 0;
   BleLineTransport? _transport;
   AiqSession? _session;
   DeviceInfo? _info;
@@ -61,6 +67,21 @@ class BleConnectionManager extends ChangeNotifier {
     await _clear()?.close();
   }
 
+  /// Keeps the connection while the caller is open; see the class docs.
+  BleLease lease() {
+    _leases++;
+    return BleLease._(this);
+  }
+
+  /// How many screens hold the connection.
+  @visibleForTesting
+  int get leases => _leases;
+
+  void _release() {
+    _leases--;
+    if (_leases == 0 && !_disposed) unawaited(disconnect());
+  }
+
   /// Forgets the current connection and hands back its transport, which the
   /// caller must close.
   BleLineTransport? _clear() {
@@ -83,5 +104,20 @@ class BleConnectionManager extends ChangeNotifier {
     _disposed = true;
     unawaited(disconnect());
     super.dispose();
+  }
+}
+
+/// A screen's hold on the Bluetooth connection, from
+/// [BleConnectionManager.lease]. Release it in `dispose`.
+class BleLease {
+  BleLease._(this._manager);
+
+  final BleConnectionManager _manager;
+  bool _released = false;
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    _manager._release();
   }
 }

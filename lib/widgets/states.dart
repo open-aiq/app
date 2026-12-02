@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../tokens.g.dart';
+import '../theme.dart';
 
 class ErrorView extends StatelessWidget {
-  const ErrorView({super.key, required this.message, this.onRetry});
+  const ErrorView({super.key, this.title, required this.message, this.onRetry});
 
+  /// A short headline, with [message] below it as the explanation.
+  final String? title;
   final String message;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -21,7 +25,23 @@ class ErrorView extends StatelessWidget {
             children: [
               Icon(Icons.error_outline, color: scheme.error, size: 40),
               const SizedBox(height: 12),
-              Text(message, textAlign: TextAlign.center),
+              if (title != null) ...[
+                Text(
+                  title!,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: title == null
+                    ? null
+                    : theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+              ),
               if (onRetry != null) ...[
                 const SizedBox(height: 12),
                 FilledButton.tonal(
@@ -230,9 +250,7 @@ class SoftSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AiqMotion.fade,
+      duration: calmDuration(context, AiqMotion.fade),
       switchInCurve: Curves.easeInOutCubic,
       switchOutCurve: Curves.easeInOutCubic,
       layoutBuilder: (current, previous) => Stack(
@@ -263,7 +281,7 @@ class QuietNote extends StatelessWidget {
     final text =
         message ??
         (updatedAt == null
-            ? "Couldn't refresh. Showing the last data we had."
+            ? "Couldn't refresh. Showing the last data loaded."
             : "Couldn't refresh. Showing data from "
                   '${DateFormat.jm().format(updatedAt!)}.');
     return Semantics(
@@ -272,7 +290,7 @@ class QuietNote extends StatelessWidget {
       hint: onRetry == null ? null : 'Try again',
       child: InkWell(
         onTap: onRetry,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AiqRadii.sm),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Row(
@@ -311,7 +329,7 @@ class InlineError extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AiqRadii.md),
         ),
         child: Row(
           children: [
@@ -363,3 +381,8 @@ Future<bool> confirmDialog(
   );
   return result ?? false;
 }
+
+/// Shows a short confirmation at the bottom of the screen.
+void showSnack(BuildContext context, String message) => ScaffoldMessenger.of(
+  context,
+).showSnackBar(SnackBar(content: Text(message)));

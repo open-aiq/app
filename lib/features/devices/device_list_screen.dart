@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/keep_last.dart';
 import '../../widgets/monitor_card.dart';
 import '../../widgets/monitor_illustration.dart';
+import '../../widgets/poller.dart';
 import '../../widgets/states.dart';
 import '../device_detail/device_detail_screen.dart';
 import '../provisioning/provisioning_screen.dart';
@@ -23,7 +25,10 @@ class DeviceListScreen extends StatefulWidget {
 
 class _DeviceListScreenState extends State<DeviceListScreen> {
   final _devices = KeepLast<List<Device>>();
-  Timer? _refresh;
+  late final _poller = Poller(
+    interval: const Duration(minutes: 1),
+    onTick: _load,
+  );
 
   /// Bumped on every refresh so each card quietly reloads its reading too.
   int _tick = 0;
@@ -31,15 +36,13 @@ class _DeviceListScreenState extends State<DeviceListScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_refresh == null) {
-      _load();
-      _refresh = Timer.periodic(const Duration(minutes: 1), (_) => _load());
-    }
+    // Pauses while a monitor's screen covers the list, or the app is away.
+    _poller.watch(context);
   }
 
   @override
   void dispose() {
-    _refresh?.cancel();
+    _poller.dispose();
     _devices.dispose();
     super.dispose();
   }
@@ -100,9 +103,12 @@ class _DeviceListScreenState extends State<DeviceListScreen> {
       return KeyedSubtree(
         key: const ValueKey('error'),
         child: ErrorView(
-          message: error is ApiException
-              ? error.message
-              : 'Could not load your monitors. Check your connection.',
+          title: 'Couldn’t load your monitors',
+          message: friendlyError(
+            error ?? '',
+            fallback:
+                "The server didn't answer. Check your connection and try again.",
+          ),
           onRetry: _load,
         ),
       );

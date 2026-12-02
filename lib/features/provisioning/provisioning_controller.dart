@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../ble/protocol.dart';
+import '../settings/monitor_maintenance.dart';
 
 enum ProvisioningStep {
   inspecting,
@@ -119,8 +121,8 @@ class ProvisioningController extends ChangeNotifier {
             : ProvisioningStep.location;
         throw BleProtocolException(
           result.failure == SaveFailure.wifi
-              ? 'The device could not join that WiFi network. Check the password and that it is a 2.4 GHz network.'
-              : 'The device could not store the settings. Try again.',
+              ? "The monitor couldn't join that WiFi network. Check the password, and that it's a 2.4 GHz network."
+              : "The monitor couldn't save the settings. Try again.",
         );
       }
       ip = result.ip;
@@ -129,17 +131,12 @@ class ProvisioningController extends ChangeNotifier {
     if (saved) await _verifyOnline();
   }
 
-  /// Issues a fresh device key and stores it on the device (recovery when the
+  /// Issues a fresh device key and stores it on the monitor (recovery when the
   /// original key never reached it).
   Future<void> rotateAndResendKey() => _run(() async {
     final current = device;
     if (current == null) return;
-    final rotated = await api.rotateKey(current.id);
-    await session.setCredentials(rotated.device.deviceId, rotated.deviceKey);
-    final result = await session.save();
-    if (!result.ok && result.failure == SaveFailure.storage) {
-      throw BleProtocolException('The device could not store the new key.');
-    }
+    await MonitorMaintenance(session: session, api: api).replaceKey(current.id);
   });
 
   Future<void> retryVerify() => _verifyOnline();
@@ -188,18 +185,12 @@ class ProvisioningController extends ChangeNotifier {
     try {
       await action();
       return true;
-    } on ApiException catch (e) {
-      error = e.message;
-      return false;
-    } on BleProtocolException catch (e) {
-      error = e.message;
-      return false;
     } on TimeoutException {
       error =
-          'The device stopped responding. Make sure it is still in pairing mode.';
+          "The monitor stopped answering. Check it's still in pairing mode.";
       return false;
     } catch (e) {
-      error = 'Something went wrong: $e';
+      error = friendlyError(e);
       return false;
     } finally {
       busy = false;

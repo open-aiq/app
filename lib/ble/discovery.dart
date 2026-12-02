@@ -120,41 +120,78 @@ class BleScanner {
     );
   }
 
-  /// Streams the devices seen so far, strongest first, for [duration].
+  /// Streams the monitors seen so far, strongest first, for [duration].
+  ///
+  /// The stream ends when the scan stops, and cancelling it stops the scan,
+  /// so a scan never outlives the screen that started it.
   static Stream<List<FoundDevice>> scan({
     Duration duration = const Duration(seconds: 15),
-  }) async* {
-    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
-      await FlutterBluePlus.adapterState
-          .where((state) => state == BluetoothAdapterState.on)
-          .first
-          .timeout(
-            const Duration(seconds: 5),
-            onTimeout: () => throw BleProtocolException(
-              'Turn on Bluetooth to find the device.',
-            ),
+  }) {
+    final subscriptions = <StreamSubscription<dynamic>>[];
+    var cancelled = false;
+    late final StreamController<List<FoundDevice>> controller;
+    controller = StreamController(
+      onListen: () async {
+        try {
+          await _adapterOn();
+          if (cancelled) return;
+          await FlutterBluePlus.startScan(
+            withServices: [Guid(nusServiceUuid)],
+            timeout: duration,
           );
-    }
-    await FlutterBluePlus.startScan(
-      withServices: [Guid(nusServiceUuid)],
-      timeout: duration,
+        } catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+          return;
+        }
+        if (cancelled) {
+          await FlutterBluePlus.stopScan();
+          return;
+        }
+        subscriptions
+          ..add(FlutterBluePlus.scanResults.map(_found).listen(controller.add))
+          ..add(
+            FlutterBluePlus.isScanning
+                .where((scanning) => !scanning)
+                .listen((_) => controller.close()),
+          );
+      },
+      onCancel: () async {
+        cancelled = true;
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        await FlutterBluePlus.stopScan();
+      },
     );
-    yield* FlutterBluePlus.scanResults.map((results) {
-      final found = [
-        for (final result in results)
-          FoundDevice(
-            remoteId: result.device.remoteId.str,
-            name: result.advertisementData.advName.isNotEmpty
-                ? result.advertisementData.advName
-                : result.device.platformName.isNotEmpty
-                ? result.device.platformName
-                : 'Open AIQ monitor',
-            rssi: result.rssi,
-          ),
-      ]..sort((a, b) => (b.rssi ?? -127).compareTo(a.rssi ?? -127));
-      return found;
-    });
+    return controller.stream;
   }
+
+  static Future<void> _adapterOn() async {
+    if (FlutterBluePlus.adapterStateNow == BluetoothAdapterState.on) return;
+    await FlutterBluePlus.adapterState
+        .where((state) => state == BluetoothAdapterState.on)
+        .first
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => throw BleProtocolException(
+            'Turn on Bluetooth to find the monitor.',
+          ),
+        );
+  }
+
+  static List<FoundDevice> _found(List<ScanResult> results) => [
+    for (final result in results)
+      FoundDevice(
+        remoteId: result.device.remoteId.str,
+        name: result.advertisementData.advName.isNotEmpty
+            ? result.advertisementData.advName
+            : result.device.platformName.isNotEmpty
+            ? result.device.platformName
+            : 'Open AIQ monitor',
+        rssi: result.rssi,
+      ),
+  ]..sort((a, b) => (b.rssi ?? -127).compareTo(a.rssi ?? -127));
 
   static Future<void> stop() => FlutterBluePlus.stopScan();
 }

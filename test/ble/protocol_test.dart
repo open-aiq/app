@@ -164,10 +164,41 @@ void main() {
           isA<BleProtocolException>().having(
             (e) => e.message,
             'message',
-            contains('did not answer'),
+            contains("didn't answer"),
           ),
         ),
       );
+    });
+
+    group('when the link drops', () {
+      final disconnected = isA<BleProtocolException>().having(
+        (e) => e.message,
+        'message',
+        BleProtocolException.disconnected().message,
+      );
+
+      test('a waiting command fails right away, not at its timeout', () async {
+        device.dropOnNextCommand = true;
+        await expectLater(
+          session.ping().timeout(const Duration(seconds: 1)),
+          throwsA(disconnected),
+        );
+      });
+
+      test('a waiting block command fails right away', () async {
+        device.dropOnNextCommand = true;
+        await expectLater(
+          session.info().timeout(const Duration(seconds: 1)),
+          throwsA(disconnected),
+        );
+      });
+
+      test('later commands fail with the same message', () async {
+        device.drop();
+        await expectLater(session.ping(), throwsA(disconnected));
+        await expectLater(session.scanWifi(), throwsA(disconnected));
+        expect(device.received, isEmpty);
+      });
     });
 
     test('an unknown command is refused right away', () async {
@@ -175,9 +206,9 @@ void main() {
         session.expect('NOPE', (line) => line == 'NEVER'),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.unknownCommand}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.unknownCommand,
           ),
         ),
       );
@@ -190,9 +221,9 @@ void main() {
         session.setLocation(91, 67),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.invalidLat}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.invalidLat,
           ),
         ),
       );
@@ -200,9 +231,9 @@ void main() {
         session.setLocation(24.86, 181),
         throwsA(
           isA<BleProtocolException>().having(
-            (e) => e.message,
-            'message',
-            'Device error: ${DeviceErrorCode.invalidLon}',
+            (e) => e.code,
+            'code',
+            DeviceErrorCode.invalidLon,
           ),
         ),
       );

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../tokens.g.dart';
+
 import '../aqi.dart';
 import '../theme.dart';
 import 'sections.dart';
@@ -30,7 +32,7 @@ class AqiTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         decoration: BoxDecoration(
           color: info.background,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(AiqRadii.sheet),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -101,7 +103,7 @@ class AqiBlock extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           color: info.background,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AiqRadii.xl),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,7 +227,7 @@ class MetricGroups extends StatelessWidget {
         for (var i = 0; i < groups.length; i++) ...[
           if (i > 0) const SizedBox(height: 12),
           loading
-              ? SkeletonShape(radius: 20, child: _GroupCard(groups[i]))
+              ? SkeletonShape(radius: AiqRadii.xl, child: _GroupCard(groups[i]))
               : _GroupCard(groups[i]),
         ],
       ],
@@ -245,7 +247,7 @@ class _GroupCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
       decoration: BoxDecoration(
         color: raisedSurface(scheme),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AiqRadii.xl),
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: metrics.length == 1

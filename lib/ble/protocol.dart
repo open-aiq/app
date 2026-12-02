@@ -14,9 +14,6 @@ const nusServiceUuid = '6E400001-B5A3-F393-E0A9-E50E24DCCA9E';
 const nusRxUuid = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E';
 const nusTxUuid = '6E400003-B5A3-F393-E0A9-E50E24DCCA9E';
 
-/// Devices advertise as `AirMonitor-XXXX`.
-const deviceNamePrefix = 'AirMonitor-';
-
 /// The device rejects lines longer than this (RX_BUFFER_LIMIT).
 const maxCommandBytes = 512;
 
@@ -135,9 +132,34 @@ abstract final class DeviceErrorCode {
 }
 
 class BleProtocolException implements Exception {
-  BleProtocolException(this.message);
+  BleProtocolException(this.message) : code = null;
+
+  /// An `ERROR:<code>` reply, with a sentence for the [DeviceErrorCode].
+  BleProtocolException.device(String this.code)
+    : message = switch (code) {
+        DeviceErrorCode.scan => "The monitor couldn't scan for WiFi networks.",
+        DeviceErrorCode.noReading => "The monitor doesn't have a reading yet.",
+        DeviceErrorCode.storage => "The monitor couldn't save that setting.",
+        DeviceErrorCode.commandTooLong => "That's too long for the monitor.",
+        DeviceErrorCode.invalidUtf8 => "The monitor couldn't read that text.",
+        DeviceErrorCode.invalidLat =>
+          'That latitude is out of range (-90 to 90).',
+        DeviceErrorCode.invalidLon =>
+          'That longitude is out of range (-180 to 180).',
+        DeviceErrorCode.unknownCommand =>
+          "The monitor didn't recognize that. Its firmware may need an update.",
+        _ => 'The monitor reported an error ($code).',
+      };
+
+  /// The link dropped mid-command: the reply stream ended or a write failed.
+  BleProtocolException.disconnected()
+    : message = 'The monitor disconnected. Move closer and try again.',
+      code = null;
 
   final String message;
+
+  /// The [DeviceErrorCode] from an `ERROR:` reply, if that's what this was.
+  final String? code;
 
   @override
   String toString() => message;
@@ -256,9 +278,7 @@ List<WifiNetwork> parseScan(List<String> lines) {
   final networks = <WifiNetwork>[];
   for (final line in lines) {
     if (line.startsWith(errorPrefix)) {
-      throw BleProtocolException(
-        'The device could not scan for WiFi networks.',
-      );
+      throw BleProtocolException.device(DeviceErrorCode.scan);
     }
     if (!line.startsWith(Reply.prefix(Reply.network))) continue;
     final parts = _value(line).split(listSeparator);
@@ -316,7 +336,6 @@ class LiveReading {
     this.temperature,
     this.humidity,
     this.heatIndex,
-    this.uptimeMs = 0,
   });
 
   final int? pm1;
@@ -326,7 +345,6 @@ class LiveReading {
   final double? temperature;
   final double? humidity;
   final double? heatIndex;
-  final int uptimeMs;
 }
 
 LiveReading? parseReading(String line) {
@@ -345,7 +363,6 @@ LiveReading? parseReading(String line) {
       temperature: asDouble('temperature'),
       humidity: asDouble('humidity'),
       heatIndex: asDouble('heat_index'),
-      uptimeMs: asInt('uptime_ms') ?? 0,
     );
   } on FormatException {
     return null;
@@ -355,17 +372,20 @@ LiveReading? parseReading(String line) {
 /// Builds a setter command, rejecting values that would break line framing.
 String setter(String key, String value) {
   if (value.contains('\n') || value.contains('\r')) {
-    throw BleProtocolException('$key must not contain line breaks.');
+    throw BleProtocolException("That can't contain line breaks.");
   }
   final command = '$key$separator$value';
   if (utf8.encode(command).length >= maxCommandBytes) {
-    throw BleProtocolException('$key is too long.');
+    throw BleProtocolException("That's too long for the monitor.");
   }
   return command;
 }
 
 /// A bidirectional line channel to one device (implemented over BLE in
 /// ble_transport.dart; faked in tests).
+///
+/// [lines] closes when the link drops, and [writeLine] throws
+/// [BleProtocolException.disconnected] once it has.
 abstract class LineTransport {
   Stream<String> get lines;
   Future<void> writeLine(String line);
@@ -402,21 +422,24 @@ class AiqSession {
   }) => _serial(() async {
     final reply = transport.lines
         .firstWhere((line) => matches(line) || line.startsWith(errorPrefix))
+        // The stream ended before an answer: the link dropped.
+        .catchError(
+          (Object _) => throw BleProtocolException.disconnected(),
+          test: (error) => error is StateError,
+        )
         .timeout(
           timeout,
           onTimeout: () => throw BleProtocolException(
-            'The device did not answer "$command".',
+            "The monitor didn't answer. Move closer and try again.",
           ),
         );
-    try {
-      await transport.writeLine(command);
-    } catch (_) {
-      reply.ignore();
-      rethrow;
-    }
+    // The reply can fail (link dropped) while the write is still going;
+    // that's reported when it's awaited below, not as an uncaught error.
+    reply.ignore();
+    await transport.writeLine(command);
     final line = await reply;
     if (line.startsWith(errorPrefix)) {
-      throw BleProtocolException('Device error: ${_value(line)}');
+      throw BleProtocolException.device(_value(line));
     }
     return line;
   });
@@ -431,21 +454,30 @@ class AiqSession {
     final lines = <String>[];
     var inside = false;
     final done = Completer<List<String>>();
-    final subscription = transport.lines.listen((line) {
-      if (line == begin) {
-        inside = true;
-      } else if (line == end && inside) {
-        if (!done.isCompleted) done.complete(lines);
-      } else if (inside) {
-        lines.add(line);
-      }
-    });
+    final subscription = transport.lines.listen(
+      (line) {
+        if (line == begin) {
+          inside = true;
+        } else if (line == end && inside) {
+          if (!done.isCompleted) done.complete(lines);
+        } else if (inside) {
+          lines.add(line);
+        }
+      },
+      onDone: () {
+        if (!done.isCompleted) {
+          done.completeError(BleProtocolException.disconnected());
+        }
+      },
+    );
     try {
+      done.future.ignore();
       await transport.writeLine(command);
       return await done.future.timeout(
         timeout,
-        onTimeout: () =>
-            throw BleProtocolException('The device did not finish "$command".'),
+        onTimeout: () => throw BleProtocolException(
+          "The monitor didn't finish in time. Try again.",
+        ),
       );
     } finally {
       await subscription.cancel();

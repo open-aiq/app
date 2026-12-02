@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:app/api/api_client.dart';
 import 'package:app/api/models.dart';
 import 'package:app/ble/connection_manager.dart';
+import 'package:app/ble/protocol.dart';
+import 'package:app/errors.dart';
 import 'package:app/features/firmware/firmware_screen.dart';
 import 'package:app/features/settings/device_settings_screen.dart';
 import 'package:app/services.dart';
@@ -98,6 +100,10 @@ void main() {
       'Try again.',
     );
     expect(friendlyError(StateError('boom')), isNot(contains('boom')));
+    expect(
+      friendlyError(BleProtocolException.device(DeviceErrorCode.invalidLat)),
+      'That latitude is out of range (-90 to 90).',
+    );
   });
 
   testWidgets('saving settings offline says the server is out of reach', (

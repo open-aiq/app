@@ -24,7 +24,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -88,6 +88,23 @@ verify:
 	@$(MAKE) --no-print-directory lint:check
 	@$(MAKE) --no-print-directory test
 
+## ci: Run every CI step, as PRs into main and make release do: ci:format, ci:lint, ci:test
+ci:
+	@$(MAKE) --no-print-directory ci:format
+	@$(MAKE) --no-print-directory ci:lint
+	@$(MAKE) --no-print-directory ci:test
+
+## ci:format: CI step: check Dart formatting
+ci\:format:
+	@$(MAKE) --no-print-directory format:check
+
+## ci:lint: CI step: run the Dart analyzer
+ci\:lint:
+	@$(MAKE) --no-print-directory lint:check
+
+## ci:test: CI step: run unit and widget tests
+ci\:test: test
+
 ## build:apk: Build a release APK — make build:apk [ENV=production|local]
 build\:apk:
 	$(FLUTTER) build apk --release $(DEFINES)
@@ -113,8 +130,9 @@ clean:
 	$(FLUTTER) clean
 	rm -rf $(DIST)/
 
-##.
-## release: Verify, bump, tag, build the APK, and publish — make release [version=major|minor|patch|1.2.3|1.2.3-rc.1]
+## release: Cut release/vX.Y.Z, tag and draft the GitHub release; its PR into deploy ships it — make release version=<major|minor|patch|x.y.z> info="<1-3 words>" [commit=<sha>]
 release:
-	@RELEASE_BRANCH="$(RELEASE_BRANCH)" RELEASE_VERSION="$(version)" DIST="$(DIST)" FLUTTER="$(FLUTTER)" \
+	@RELEASE_BRANCH="$(RELEASE_BRANCH)" RELEASE_VERSION="$(version)" RELEASE_INFO="$(info)" RELEASE_COMMIT="$(commit)" FLUTTER="$(FLUTTER)" \
 		bash scripts/release.sh
+
+include scripts/cd.mk

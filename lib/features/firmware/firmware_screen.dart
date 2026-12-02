@@ -4,58 +4,101 @@ import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
+import '../../errors.dart';
 import '../../services.dart';
+import '../../widgets/keep_last.dart';
+import '../../widgets/poller.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../theme.dart';
+
+/// One monitor's firmware state (`GET /devices/{id}/ota`), kept on screen
+/// while it refreshes.
+///
+/// The monitor screen owns one, so the top bar's badge and the Firmware
+/// section always agree. [pollInterval] is short while an update is under
+/// way, so its progress moves.
+class OtaState extends KeepLast<DeviceOta> {
+  OtaState({required this.api, required this.deviceId});
+
+  final ApiClient api;
+
+  /// The monitor's internal id (`Device.id`).
+  final String deviceId;
+
+  Future<void> refresh() => load(() => api.ota(deviceId));
+
+  /// The badge, once the state has loaded.
+  OtaSummary? get summary => data?.summary;
+
+  Duration get pollInterval => (data?.job?.active ?? false)
+      ? const Duration(seconds: 10)
+      : const Duration(minutes: 1);
+}
+
+/// Refreshes an [OtaState] with a [Poller] that speeds up during an update.
+class OtaPoller {
+  OtaPoller(this.ota)
+    : _poller = Poller(interval: ota.pollInterval, onTick: ota.refresh) {
+    ota.addListener(_follow);
+  }
+
+  final OtaState ota;
+  final Poller _poller;
+
+  void _follow() => _poller.interval = ota.pollInterval;
+
+  void watch(BuildContext context) => _poller.watch(context);
+
+  void dispose() {
+    ota.removeListener(_follow);
+    _poller.dispose();
+  }
+}
 
 /// Firmware version, available update, owner approval and live update progress.
 /// Shown as a section of the monitor's Settings tab.
+///
+/// It shows [ota] when given (the monitor screen's, which it keeps fresh),
+/// and otherwise loads and polls its own.
 class FirmwareSection extends StatefulWidget {
-  const FirmwareSection({super.key, required this.device});
+  const FirmwareSection({super.key, required this.device, this.ota});
 
   final Device device;
+  final OtaState? ota;
 
   @override
   State<FirmwareSection> createState() => _FirmwareSectionState();
 }
 
 class _FirmwareSectionState extends State<FirmwareSection> {
-  DeviceOta? _state;
-  Object? _loadError;
-  DateTime? _updatedAt;
+  OtaState? _ownOta;
+  OtaPoller? _ownPoller;
   String? _actionError;
   bool _acting = false;
-  Timer? _poll;
+
+  OtaState get _ota => widget.ota ?? _ownOta!;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_poll == null) {
-      _load();
-      _poll = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+    if (widget.ota == null) {
+      _ownOta ??= OtaState(
+        api: AppServices.of(context).api,
+        deviceId: widget.device.id,
+      );
+      (_ownPoller ??= OtaPoller(_ownOta!)).watch(context);
     }
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _ownPoller?.dispose();
+    _ownOta?.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final state = await AppServices.of(context).api.ota(widget.device.id);
-      if (mounted) {
-        setState(() {
-          _state = state;
-          _loadError = null;
-          _updatedAt = DateTime.now();
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _loadError = e);
-    }
-  }
+  Future<void> _load() => _ota.refresh();
 
   Future<void> _approve(FirmwareRelease release) async {
     final confirmed = await confirmDialog(
@@ -109,9 +152,17 @@ class _FirmwareSectionState extends State<FirmwareSection> {
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
+    return ListenableBuilder(
+      listenable: _ota,
+      builder: (context, _) => SoftSwitcher(child: _body(context)),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final ota = _ota;
+    final state = ota.data;
     final Widget body;
-    if (state == null && _loadError == null) {
+    if (ota.isFirstLoad) {
       body = const Skeleton(
         key: ValueKey('loading'),
         label: 'Loading firmware status',
@@ -131,9 +182,10 @@ class _FirmwareSectionState extends State<FirmwareSection> {
       body = KeyedSubtree(
         key: const ValueKey('error'),
         child: QuietNote(
-          message: _loadError is ApiException
-              ? (_loadError as ApiException).message
-              : "Couldn't load firmware status. Tap to try again.",
+          message: friendlyError(
+            ota.error!,
+            fallback: "Couldn't load firmware status. Tap to try again.",
+          ),
           onRetry: _load,
         ),
       );
@@ -143,7 +195,7 @@ class _FirmwareSectionState extends State<FirmwareSection> {
         child: _content(context, state),
       );
     }
-    return SoftSwitcher(child: body);
+    return body;
   }
 
   Widget _content(BuildContext context, DeviceOta state) {
@@ -157,8 +209,8 @@ class _FirmwareSectionState extends State<FirmwareSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loadError != null)
-          QuietNote(updatedAt: _updatedAt, onRetry: _load),
+        if (_ota.error != null)
+          QuietNote(updatedAt: _ota.updatedAt, onRetry: _load),
         SectionCard(
           children: [
             SectionRow(
@@ -167,7 +219,7 @@ class _FirmwareSectionState extends State<FirmwareSection> {
                   ? 'Installed firmware'
                   : 'Firmware ${state.currentVersion}',
               subtitle: state.currentVersion == null
-                  ? "This firmware can't update over the air"
+                  ? 'Version shows after its first upload'
                   : upToDate
                   ? 'Up to date'
                   : null,
@@ -175,14 +227,16 @@ class _FirmwareSectionState extends State<FirmwareSection> {
                   ? Icon(Icons.check_circle, color: scheme.secondary)
                   : null,
             ),
-            if (job != null && !active && job.status == 'failed')
+            if (job != null && !active && job.status == OtaStatus.failed)
               SectionRow(
                 icon: const Icon(Icons.error_outline),
                 destructive: true,
                 title: 'Update to ${job.version} failed',
                 subtitle: job.error ?? 'Unknown error',
               ),
-            if (job != null && job.status == 'succeeded' && available == null)
+            if (job != null &&
+                job.status == OtaStatus.succeeded &&
+                available == null)
               SectionRow(
                 icon: const Icon(Icons.celebration_outlined),
                 title: 'Updated to ${job.version}',
@@ -214,9 +268,7 @@ class _FirmwareSectionState extends State<FirmwareSection> {
                               ),
                               Text(
                                 '${(available.size / 1024).round()} KB',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                style: theme.mutedSmall,
                               ),
                             ],
                           ),
@@ -257,11 +309,11 @@ class _JobCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (title, detail) = switch (job.status) {
-      'approved' => (
+      OtaStatus.approved => (
         'Update to ${job.version} approved',
-        'The monitor starts downloading at its next check-in (within about 10 minutes), or right away if it is connected over Bluetooth.',
+        "The monitor starts downloading at its next check-in (within about 10 minutes), or right away if it's connected over Bluetooth.",
       ),
-      'downloading' => (
+      OtaStatus.downloading => (
         'Downloading ${job.version}',
         'Keep the monitor powered and on WiFi.',
       ),
@@ -282,21 +334,16 @@ class _JobCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            detail,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          Text(detail, style: theme.mutedSmall),
           const SizedBox(height: 12),
           LinearProgressIndicator(
             minHeight: 6,
             borderRadius: BorderRadius.circular(3),
-            value: job.status == 'approved' ? null : job.progress / 100,
+            value: job.status == OtaStatus.approved ? null : job.progress / 100,
             semanticsLabel: 'Update progress',
             semanticsValue: '${job.progress}%',
           ),
-          if (job.status == 'approved') ...[
+          if (job.status == OtaStatus.approved) ...[
             const SizedBox(height: 12),
             TextButton(onPressed: onCancel, child: const Text('Cancel update')),
           ],

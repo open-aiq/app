@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../errors.dart';
+import '../../ble/connection_manager.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/monitor_illustration.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
+import '../../widgets/wifi_picker.dart';
 import 'connect_screen.dart';
 import 'provisioning_controller.dart';
+import '../../theme.dart';
 
 /// "Add monitor": pair over BLE, register if needed, send WiFi + location.
 class ProvisioningScreen extends StatefulWidget {
@@ -22,9 +26,13 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
   ProvisioningController? _controller;
   bool _connecting = true;
 
+  /// Keeps Bluetooth connected for the wizard; leaving it disconnects.
+  BleLease? _lease;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _lease ??= AppServices.of(context).ble.lease();
     if (_controller == null && _connecting) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connect());
     }
@@ -52,6 +60,7 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
   @override
   void dispose() {
     _controller?.dispose();
+    _lease?.release();
     super.dispose();
   }
 
@@ -182,9 +191,7 @@ class _RegisterStep extends StatefulWidget {
 class _RegisterStepState extends State<_RegisterStep> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  bool _outdoor = false;
-  bool _public = false;
-  bool _locationPublic = false;
+  Sharing _sharing = (outdoor: false, public: false, locationPublic: false);
 
   @override
   void dispose() {
@@ -201,7 +208,7 @@ class _RegisterStepState extends State<_RegisterStep> {
         title: 'Name your monitor',
         subtitle: controller.registeredElsewhere
             ? "This monitor was set up on another account (${controller.info?.deviceId}). Adding it here gives it fresh credentials for yours."
-            : "We'll add it to your account and give it its own credentials.",
+            : "It'll be added to your account with its own credentials.",
         children: [
           SectionCard(
             children: [
@@ -221,32 +228,9 @@ class _RegisterStepState extends State<_RegisterStep> {
                       : null,
                 ),
               ),
-              SectionSwitch(
-                icon: const Icon(Icons.park_outlined),
-                title: 'Installed outdoors',
-                value: _outdoor,
-                onChanged: (value) => setState(() => _outdoor = value),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.public),
-                title: 'Share data publicly',
-                subtitle: 'Readings appear on the public map',
-                value: _public,
-                onChanged: (value) => setState(() {
-                  _public = value;
-                  if (!value) _locationPublic = false;
-                }),
-              ),
-              SectionSwitch(
-                icon: const Icon(Icons.place_outlined),
-                title: 'Share exact location',
-                subtitle: _public
-                    ? 'Shown on the public map'
-                    : 'Turn on public sharing first',
-                value: _locationPublic,
-                onChanged: _public
-                    ? (value) => setState(() => _locationPublic = value)
-                    : null,
+              ...sharingSwitches(
+                value: _sharing,
+                onChanged: (sharing) => setState(() => _sharing = sharing),
               ),
             ],
           ),
@@ -259,9 +243,9 @@ class _RegisterStepState extends State<_RegisterStep> {
                     if (!_form.currentState!.validate()) return;
                     controller.register(
                       name: _name.text.trim(),
-                      isOutdoor: _outdoor,
-                      isPublic: _public,
-                      isLocationPublic: _locationPublic,
+                      isOutdoor: _sharing.outdoor,
+                      isPublic: _sharing.public,
+                      isLocationPublic: _sharing.locationPublic,
                     );
                   },
             child: controller.busy
@@ -286,12 +270,13 @@ class _WifiStep extends StatefulWidget {
 class _WifiStepState extends State<_WifiStep> {
   final _ssid = TextEditingController();
   final _password = TextEditingController();
-  bool _obscure = true;
 
   @override
   void initState() {
     super.initState();
     _ssid.text = widget.controller.info?.ssid ?? '';
+    // "Next" depends on a network name.
+    _ssid.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => widget.controller.scanWifi(),
     );
@@ -307,109 +292,17 @@ class _WifiStepState extends State<_WifiStep> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final scanning = controller.busy && controller.networks.isEmpty;
     return _StepScaffold(
       title: 'Choose WiFi',
       subtitle:
           'Pick the 2.4 GHz network ${controller.device?.name ?? 'the monitor'} should use.',
       children: [
-        SectionLabel(
-          'Networks nearby',
-          trailing: IconButton(
-            tooltip: 'Scan again',
-            visualDensity: VisualDensity.compact,
-            onPressed: controller.busy ? null : controller.scanWifi,
-            icon: const Icon(Icons.refresh),
-          ),
-        ),
-        SoftSwitcher(
-          child: scanning
-              ? Skeleton(
-                  key: const ValueKey('scanning'),
-                  label: 'Looking for networks',
-                  child: SectionCard(
-                    children: [
-                      for (var i = 0; i < 3; i++)
-                        const SkeletonShape(
-                          child: SectionRow(
-                            icon: Icon(Icons.wifi),
-                            title: 'Home network',
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              : controller.networks.isEmpty
-              ? Padding(
-                  key: const ValueKey('none'),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    "No networks found yet. You can type the name below.",
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              : SectionCard(
-                  key: const ValueKey('networks'),
-                  children: [
-                    for (final network in controller.networks)
-                      Semantics(
-                        selected: network.ssid == _ssid.text,
-                        child: SectionRow(
-                          icon: Icon(
-                            network.secured ? Icons.wifi_password : Icons.wifi,
-                            semanticLabel:
-                                '${network.bars} of 4 bars, ${network.secured ? 'secured' : 'open'}',
-                          ),
-                          title: network.ssid,
-                          onTap: () =>
-                              setState(() => _ssid.text = network.ssid),
-                          trailing: network.ssid == _ssid.text
-                              ? Icon(
-                                  Icons.check_circle,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.secondary,
-                                  semanticLabel: 'Selected',
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-        const SectionLabel('Network'),
-        SectionCard(
-          children: [
-            SectionField(
-              child: TextField(
-                controller: _ssid,
-                decoration: const InputDecoration(
-                  labelText: 'Network name (SSID)',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            SectionField(
-              child: TextField(
-                controller: _password,
-                obscureText: _obscure,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? 'Show password' : 'Hide password',
-                    icon: Icon(
-                      _obscure ? Icons.visibility : Icons.visibility_off,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        WifiPicker(
+          networks: controller.networks,
+          ssid: _ssid,
+          password: _password,
+          scanning: controller.busy && controller.networks.isEmpty,
+          onRescan: controller.busy ? null : controller.scanWifi,
         ),
         InlineError(controller.error),
         _actionGap,
@@ -456,7 +349,11 @@ class _LocationStepState extends State<_LocationStep> {
       _lat.text = position.latitude.toStringAsFixed(6);
       _lon.text = position.longitude.toStringAsFixed(6);
     } catch (e) {
-      _locationError = e.toString();
+      _locationError = friendlyError(
+        e,
+        fallback:
+            "Couldn't get this phone's location. Enter the coordinates instead.",
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -540,7 +437,7 @@ class _VerifyStep extends StatelessWidget {
   /// What to say while waiting, calmer the longer it takes.
   String get _waitingMessage {
     if (controller.serverUnreachable) {
-      return "We can't reach the server right now, so we're still trying. "
+      return "The server isn't reachable right now. The app keeps trying. "
           "Check this phone's connection. Your monitor carries on by itself.";
     }
     if (controller.verifyElapsed >= const Duration(minutes: 2)) {
@@ -563,7 +460,7 @@ class _VerifyStep extends StatelessWidget {
     return _StepScaffold(
       title: 'Still waiting for the monitor',
       subtitle: controller.serverUnreachable
-          ? "We couldn't reach the server to check for a reading. "
+          ? "The server wasn't reachable to check for a reading. "
                 "Check this phone's connection, then keep waiting. "
                 "Your monitor may already be uploading."
           : 'The monitor joined WiFi$ip, but no reading has arrived yet. '
@@ -587,9 +484,7 @@ class _VerifyStep extends StatelessWidget {
           'Set this monitor up before? As a last resort, its device key may '
           'be out of date. Sending a new one replaces the old key.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).mutedSmall,
         ),
         TextButton(
           onPressed: controller.busy

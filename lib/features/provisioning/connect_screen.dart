@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../ble/discovery.dart';
+import '../../errors.dart';
 import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
@@ -10,6 +11,7 @@ import '../../widgets/monitor_illustration.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/soft_card.dart';
 import '../../widgets/states.dart';
+import '../../theme.dart';
 
 /// Finds a monitor in pairing mode and opens a secure BLE session to it.
 ///
@@ -71,8 +73,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   void dispose() {
+    // Cancelling the scan's stream also stops the scan.
     _scan?.cancel();
-    BleScanner.stop();
     super.dispose();
   }
 
@@ -81,8 +83,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
     try {
       final found = await AccessorySetup.pick();
       if (found != null) await _connect(found);
-    } catch (e) {
-      setState(() => _error = 'Could not show the accessory picker: $e');
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = "Couldn't open the accessory picker. Try again.",
+        );
+      }
     }
   }
 
@@ -107,18 +113,27 @@ class _ConnectScreenState extends State<ConnectScreen> {
       return;
     }
     await _scan?.cancel();
+    if (!mounted) return;
     setState(() => _scanning = true);
+    // The stream ends when the scan does, and dispose() cancels it.
     _scan = BleScanner.scan().listen(
-      (found) => setState(() => _found = found),
-      onError: (Object e) => setState(() {
-        _error = e.toString();
-        _scanning = false;
-      }),
-      onDone: () => setState(() => _scanning = false),
+      (found) {
+        if (mounted) setState(() => _found = found);
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() {
+          _error = friendlyError(
+            e,
+            fallback: "Couldn't scan for monitors. Try again.",
+          );
+          _scanning = false;
+        });
+      },
+      onDone: () {
+        if (mounted) setState(() => _scanning = false);
+      },
     );
-    Future<void>.delayed(const Duration(seconds: 15), () {
-      if (mounted) setState(() => _scanning = false);
-    });
   }
 
   Future<void> _connect(FoundDevice found) async {
@@ -138,8 +153,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
         await ble.disconnect();
         throw BleProtocolException(
           actual == null || actual.isEmpty
-              ? 'That monitor is not set up yet. Use "Add monitor" instead.'
-              : 'That is a different monitor ($actual).',
+              ? "That monitor isn't set up yet. Use \"Add monitor\" instead."
+              : "That's a different monitor ($actual).",
         );
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -147,9 +162,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
       if (mounted) {
         setState(() {
           _connectingTo = null;
+          // Not friendlyError: a timeout here is Bluetooth, not the server.
           _error = e is BleProtocolException
               ? e.message
-              : 'Could not connect. Make sure the monitor is still in pairing mode and that you entered the code shown on it.';
+              : "Couldn't connect. Check the monitor's still in pairing mode, and that you entered the code shown on it.";
         });
       }
     }
@@ -158,9 +174,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final muted = theme.mutedSmall;
     final Widget body;
     if (_connectingTo != null) {
       body = WaitingView(

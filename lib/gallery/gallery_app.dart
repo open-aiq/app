@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../api/models.dart';
 import '../ble/connection_manager.dart';
+import '../ble/protocol.dart';
 import '../features/account/account.dart';
 import '../features/account/account_screen.dart';
 import '../features/account/settings_screen.dart';
@@ -10,17 +12,23 @@ import '../services.dart';
 import '../theme.dart';
 import '../tokens.g.dart';
 import '../widgets/aiq_app_bar.dart';
+import '../widgets/aqi_chart.dart';
+import '../widgets/history_series.dart';
 import '../widgets/monitor_card.dart';
 import '../widgets/monitor_illustration.dart';
+import '../widgets/ota_badge.dart';
 import '../widgets/sections.dart';
+import '../widgets/soft_card.dart';
 import '../widgets/states.dart';
+import '../widgets/status_pill.dart';
 import '../widgets/tiles.dart';
+import '../widgets/wifi_picker.dart';
 import 'fixtures.dart';
 import 'mock_account_actions.dart';
 import 'mock_api.dart';
 
 /// The screens the gallery can open, by their `?screen=` key. The hosted
-/// prototype's Screen picker (`frontend/prototype/index.html`) uses the same
+/// prototype's Screen picker (`docs/public/prototype/index.html`) uses the same
 /// keys, so keep the two in step.
 const galleryScreens = [
   'gallery',
@@ -43,7 +51,7 @@ const galleryScreens = [
 /// fail calmly here.
 ///
 /// It uses the real top bar and avatar menu with a sample account, so the
-/// theme, Settings and links work here just as they do in the app.
+/// theme, Settings and links work here as they do in the app.
 class GalleryApp extends StatefulWidget {
   const GalleryApp({
     super.key,
@@ -217,6 +225,22 @@ class GalleryScreen extends StatelessWidget {
           ),
           _gap,
           MetricGroups(groups: metricGroups(), loading: true),
+          _gap,
+          SoftCard(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+            child: SizedBox(
+              height: 220,
+              child: AqiHistoryChart(
+                slots: buildHistorySeries([
+                  for (final point in historyJson('dev-kitchen', 'daily'))
+                    HistoricalPoint.fromJson(point),
+                ], 'daily'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 32),
+          const SectionLabel('Choosing WiFi'),
+          const _WifiPickerDemo(),
           const SizedBox(height: 32),
           const SectionLabel('AQI bands'),
           for (final aqi in const [32, 78, 128, 172, 240, 340, null]) ...[
@@ -232,13 +256,49 @@ class GalleryScreen extends StatelessWidget {
                 'Once your monitor is online and sending data, its readings '
                 'show up here.',
           ),
-          const ErrorView(message: 'We couldn’t load your monitors.'),
+          const ErrorView(
+            title: 'Couldn’t load your monitors',
+            message:
+                'It’s usually a brief hiccup. Give it another try in a moment.',
+          ),
           QuietNote(
             updatedAt: DateTime.now().subtract(const Duration(minutes: 2)),
             onRetry: () {},
           ),
           _gap,
           const Skeleton(child: SkeletonBlock(height: 96, radius: AiqRadii.xl)),
+          const SizedBox(height: 32),
+          const SectionLabel('Status pills'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (status, progress) in const [
+                (OtaStatus.updateAvailable, null),
+                (OtaStatus.approved, null),
+                (OtaStatus.downloading, 42),
+                (OtaStatus.failed, null),
+              ])
+                OtaBadge(
+                  summary: OtaSummary(
+                    status: status,
+                    version: '0.6.3',
+                    progress: progress,
+                  ),
+                ),
+              Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  return StatusPill(
+                    label: 'Connected',
+                    icon: Icons.bluetooth_connected,
+                    background: scheme.secondaryContainer,
+                    foreground: scheme.onSecondaryContainer,
+                  );
+                },
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -246,3 +306,36 @@ class GalleryScreen extends StatelessWidget {
 }
 
 const _gap = SizedBox(height: 16);
+
+/// The WiFi picker with sample networks, as the add-monitor wizard and
+/// Settings show it.
+class _WifiPickerDemo extends StatefulWidget {
+  const _WifiPickerDemo();
+
+  @override
+  State<_WifiPickerDemo> createState() => _WifiPickerDemoState();
+}
+
+class _WifiPickerDemoState extends State<_WifiPickerDemo> {
+  final _ssid = TextEditingController(text: 'Home, Upstairs');
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _ssid.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => WifiPicker(
+    networks: const [
+      WifiNetwork(ssid: 'Home, Upstairs', rssi: -48, secured: true),
+      WifiNetwork(ssid: 'Garden', rssi: -70, secured: true),
+      WifiNetwork(ssid: 'Cafe', rssi: -84, secured: false),
+    ],
+    ssid: _ssid,
+    password: _password,
+    onRescan: () {},
+  );
+}

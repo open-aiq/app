@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'tokens.g.dart';
 
-/// AQI band presentation from the shared design tokens (US EPA bands with the
-/// IQAir palette), the same bands as the web dashboard. Always render [label]
+/// AQI band presentation from the shared design tokens (US EPA breakpoints,
+/// with Open AIQ's band names), the same bands as the web dashboard. Always render [label]
 /// with the color so meaning never rides on color alone.
 @immutable
 class AqiInfo {
