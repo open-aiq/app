@@ -227,13 +227,13 @@ LiveReading? parseReading(String line) {
     int? asInt(String key) => (json[key] as num?)?.toInt();
     double? asDouble(String key) => (json[key] as num?)?.toDouble();
     return LiveReading(
-      pm1: asInt('pm1_0'),
-      pm25: asInt('pm2_5'),
-      pm10: asInt('pm10_0'),
-      aqi: asInt('aqi'),
-      temperature: asDouble('temperature'),
-      humidity: asDouble('humidity'),
-      heatIndex: asDouble('heat_index'),
+      pm1: asInt(ReadingKey.pm1),
+      pm25: asInt(ReadingKey.pm25),
+      pm10: asInt(ReadingKey.pm10),
+      aqi: asInt(ReadingKey.aqi),
+      temperature: asDouble(ReadingKey.temperature),
+      humidity: asDouble(ReadingKey.humidity),
+      heatIndex: asDouble(ReadingKey.heatIndex),
     );
   } on FormatException {
     return null;

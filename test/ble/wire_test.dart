@@ -98,4 +98,19 @@ void main() {
     expect(separator, ':');
     expect(listSeparator, ',');
   });
+
+  // The JSON keys of a `READING:` line (device/src/telemetry/mod.rs
+  // `LiveReading`). A renamed field there blanks the live view here.
+  test('reading keys are unchanged', () {
+    const keys = {
+      ReadingKey.pm1: 'pm1_0',
+      ReadingKey.pm25: 'pm2_5',
+      ReadingKey.pm10: 'pm10_0',
+      ReadingKey.aqi: 'aqi',
+      ReadingKey.temperature: 'temperature',
+      ReadingKey.humidity: 'humidity',
+      ReadingKey.heatIndex: 'heat_index',
+    };
+    keys.forEach((actual, expected) => expect(actual, expected));
+  });
 }

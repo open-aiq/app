@@ -143,3 +143,16 @@ const deviceErrorMessages = <String, String>{
   DeviceErrorCode.unknownCommand:
       "The monitor didn't recognize that. Its firmware may need an update.",
 };
+
+/// The keys of the JSON object in a `READING:{json}` line. The device
+/// builds it from the `LiveReading` fields in
+/// device/src/telemetry/mod.rs; a missing key means "no value yet".
+abstract final class ReadingKey {
+  static const pm1 = 'pm1_0';
+  static const pm25 = 'pm2_5';
+  static const pm10 = 'pm10_0';
+  static const aqi = 'aqi';
+  static const temperature = 'temperature';
+  static const humidity = 'humidity';
+  static const heatIndex = 'heat_index';
+}
