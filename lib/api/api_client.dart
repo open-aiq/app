@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'endpoints.dart';
 import 'models.dart';
 
 /// Returns the current Clerk session JWT, or null when signed out.
@@ -44,7 +45,7 @@ class ApiException implements Exception {
   final String? detail;
   final List<Map<String, dynamic>> errors;
 
-  bool get isNoReadings => type?.endsWith('#no-readings') ?? false;
+  bool get isNoReadings => type?.endsWith(ProblemType.noReadings) ?? false;
   bool get isNotFound => status == 404 && !isNoReadings;
   bool get isConflict => status == 409;
 
@@ -103,7 +104,9 @@ class ApiClient {
           .cast<Map<String, dynamic>>();
 
   Future<List<Device>> listDevices() async =>
-      _list(await _request('GET', '/devices')).map(Device.fromJson).toList();
+      _list(await _request('GET', ApiPath.devices))
+          .map(Device.fromJson)
+          .toList();
 
   Future<CreatedDevice> registerDevice({
     required String name,
@@ -114,7 +117,7 @@ class ApiClient {
     _data(
       await _request(
         'POST',
-        '/devices',
+        ApiPath.devices,
         body: {
           'name': name,
           'is_outdoor': isOutdoor,
@@ -140,22 +143,23 @@ class ApiClient {
       'is_location_public': ?isLocationPublic,
     };
     return Device.fromJson(
-      _data(await _request('PATCH', '/devices/$id', body: patch)),
+      _data(await _request('PATCH', ApiPath.device(id), body: patch)),
     );
   }
 
   Future<CreatedDevice> rotateKey(String id) async => CreatedDevice.fromJson(
-    _data(await _request('POST', '/devices/$id/rotate-key')),
+    _data(await _request('POST', ApiPath.rotateKey(id))),
   );
 
-  Future<void> deleteDevice(String id) => _request('DELETE', '/devices/$id');
+  Future<void> deleteDevice(String id) =>
+      _request('DELETE', ApiPath.device(id));
 
   /// Deletes every monitor you own (with its readings, logs and update
   /// history), then your sign-in. `DELETE /account` answers 204.
-  Future<void> deleteAccount() => _request('DELETE', '/account');
+  Future<void> deleteAccount() => _request('DELETE', ApiPath.account);
 
   Future<CurrentReading> current(String id) async => CurrentReading.fromJson(
-    _data(await _request('GET', '/devices/$id/current')),
+    _data(await _request('GET', ApiPath.current(id))),
   );
 
   /// [timeline] is daily, weekly, monthly or yearly.
@@ -163,27 +167,27 @@ class ApiClient {
       _list(
         await _request(
           'GET',
-          '/devices/$id/historical',
+          ApiPath.historical(id),
           query: {'timeline': timeline},
         ),
       ).map(HistoricalPoint.fromJson).toList();
 
   Future<DeviceOta> ota(String id) async =>
-      DeviceOta.fromJson(_data(await _request('GET', '/devices/$id/ota')));
+      DeviceOta.fromJson(_data(await _request('GET', ApiPath.ota(id))));
 
   Future<OtaJob> approveOta(String id, String releaseId) async =>
       OtaJob.fromJson(
         _data(
           await _request(
             'POST',
-            '/devices/$id/ota/approve',
+            ApiPath.otaApprove(id),
             body: {'release_id': releaseId},
           ),
         ),
       );
 
   Future<OtaJob> cancelOta(String id) async =>
-      OtaJob.fromJson(_data(await _request('POST', '/devices/$id/ota/cancel')));
+      OtaJob.fromJson(_data(await _request('POST', ApiPath.otaCancel(id))));
 
   /// [minLevel] is debug, info, warn or error (null = all).
   Future<LogPage> logs(
@@ -194,7 +198,7 @@ class ApiClient {
   }) async {
     final body = await _request(
       'GET',
-      '/devices/$id/logs',
+      ApiPath.logs(id),
       query: {
         'limit': '$limit',
         'level': ?minLevel,
