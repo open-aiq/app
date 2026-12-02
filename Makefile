@@ -39,21 +39,29 @@ help:
 	@echo ""
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ": "); if (i) printf "  %-20s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2); else print "" }'
 
-## init: Install Dart/Flutter dependencies and check the toolchain
-init: flutter\:check
+## init: Check Flutter (pubspec.yaml), then flutter pub get
+init:
+	@$(MAKE) --no-print-directory flutter:check
 	$(FLUTTER) pub get
 	@test -f android/key.properties || echo "note: android/key.properties is missing; release builds use the debug key until you run 'make keystore'."
+	@command -v pod >/dev/null 2>&1 || echo "note: CocoaPods isn't installed. iOS builds need it: mise use -g cocoapods (or brew install cocoapods)."
 
 ## flutter:check: Check the installed Flutter is the one pubspec.yaml pins
 flutter\:check:
 	@have="$$($(FLUTTER) --version --machine 2>/dev/null | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')"; \
-	if [ "$$have" != "$(FLUTTER_PIN)" ]; then \
-		echo "error: this app is pinned to Flutter $(FLUTTER_PIN) (pubspec.yaml), but $(FLUTTER) is $${have:-missing}."; \
-		echo "Switch to $(FLUTTER_PIN) (e.g. git -C \"\$$(dirname \$$(dirname \$$(command -v $(FLUTTER))))\" checkout $(FLUTTER_PIN)),"; \
-		echo "or, to upgrade, raise environment.flutter in pubspec.yaml and fix what the analyzer finds."; \
-		exit 1; \
+	if [ "$$have" = "$(FLUTTER_PIN)" ]; then echo "Flutter $$have, as pinned."; exit 0; fi; \
+	if [ -z "$$have" ]; then \
+		echo "error: Flutter $(FLUTTER_PIN) is needed (pinned in pubspec.yaml), but $(FLUTTER) isn't installed."; \
+	else \
+		echo "error: Flutter $(FLUTTER_PIN) is needed (pinned in pubspec.yaml), but $(FLUTTER) is $$have."; \
 	fi; \
-	echo "Flutter $$have, as pinned."
+	echo "Install it, then run make init again:"; \
+	echo "  mise (recommended): mise use -g flutter@$(FLUTTER_PIN)"; \
+	echo "  FVM:                fvm install $(FLUTTER_PIN) && fvm use $(FLUTTER_PIN)"; \
+	echo "  or download it:     https://docs.flutter.dev/install/archive"; \
+	echo "With mise, change versions through mise, not flutter upgrade (that edits the install in place)."; \
+	echo "To move to a new Flutter, raise environment.flutter in pubspec.yaml and fix what the analyzer finds."; \
+	exit 1
 
 ## devices: List connected phones, simulators and emulators
 devices:
