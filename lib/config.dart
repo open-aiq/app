@@ -1,7 +1,7 @@
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 /// Build-time configuration from `env/<env>.json`, which `make dev` and the
-/// build targets pass with `--dart-define-from-file` (see README.md).
+/// build targets pass with `--dart-define-from-file` (see the Makefile).
 class AppConfig {
   AppConfig._();
 
