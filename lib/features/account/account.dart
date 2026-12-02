@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The signed-in person, as shown in the profile menu and on Settings.
 ///

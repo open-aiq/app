@@ -1,12 +1,13 @@
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
-import 'package:clerk_flutter/clerk_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'api/api_client.dart';
 import 'ble/connection_manager.dart';
 import 'config.dart';
 import 'features/account/account.dart';
 import 'features/account/clerk_account_actions.dart';
+import 'features/auth/auth_scope.dart';
+import 'features/auth/auth_state.dart';
 import 'features/auth/sign_in_screen.dart';
 import 'features/devices/device_list_screen.dart';
 import 'services.dart';
@@ -33,8 +34,14 @@ class OpenAiqApp extends StatelessWidget {
         home: const _MissingConfigScreen(),
       );
     }
-    return ClerkAuth(
-      config: ClerkAuthConfig(publishableKey: AppConfig.clerkPublishableKey),
+    return AuthScope(
+      publishableKey: AppConfig.clerkPublishableKey,
+      // Clerk is starting (reading the saved session, reaching Clerk).
+      loading: MaterialApp(
+        title: 'Open AIQ',
+        theme: theme,
+        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
+      ),
       child: ValueListenableBuilder<ThemeMode>(
         valueListenable: themeModePreference,
         builder: (context, themeMode, _) =>
@@ -58,16 +65,20 @@ class OpenAiqApp extends StatelessWidget {
       // AppServices must wrap the Navigator, not `home`: pushed routes are
       // siblings of `home` and could not otherwise look it up.
       builder: (context, child) => _DismissKeyboardOnTap(
-        child: ClerkAuthBuilder(
-          signedInBuilder: (context, authState) =>
-              _SignedIn(authState: authState, child: child!),
-          signedOutBuilder: (context, authState) => child!,
+        child: Builder(
+          builder: (context) {
+            final auth = AuthScope.of(context);
+            return auth.isSignedIn
+                ? _SignedIn(authState: auth, child: child!)
+                : child!;
+          },
         ),
       ),
-      home: ClerkErrorListener(
-        child: ClerkAuthBuilder(
-          signedInBuilder: (context, authState) => const DeviceListScreen(),
-          signedOutBuilder: (context, authState) => const SignInScreen(),
+      home: AuthErrorListener(
+        child: Builder(
+          builder: (context) => AuthScope.of(context).isSignedIn
+              ? const DeviceListScreen()
+              : const SignInScreen(),
         ),
       ),
     );
@@ -108,7 +119,7 @@ class _DismissKeyboardOnTap extends StatelessWidget {
 class _SignedIn extends StatefulWidget {
   const _SignedIn({required this.authState, required this.child});
 
-  final ClerkAuthState authState;
+  final AuthState authState;
   final Widget child;
 
   @override

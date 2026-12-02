@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../api/api_client.dart';
 import '../../api/models.dart';
@@ -106,8 +106,7 @@ class _DeviceListScreenState extends State<DeviceListScreen> {
           title: 'Couldn’t load your monitors',
           message: friendlyError(
             error ?? '',
-            fallback:
-                "The server didn't answer. Check your connection and try again.",
+            fallback: "The server didn't answer. Check your connection and try again.",
           ),
           onRetry: _load,
         ),

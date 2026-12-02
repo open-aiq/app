@@ -1,5 +1,4 @@
-import 'package:clerk_flutter/clerk_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'tokens.g.dart';
 
@@ -251,25 +250,6 @@ ThemeData buildTheme(Brightness brightness) {
       showDragHandle: true,
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant),
-    extensions: [
-      palette,
-      // Match Clerk's sign-in widgets to the app instead of Clerk's default
-      // black/purple palette. `background` equals the page colour and
-      // `altBackground` (Clerk's card shadow) does too, so the card blends into
-      // the page. Clerk paints primary button text in `background`, so it must
-      // contrast with `accent`.
-      ClerkThemeExtension(
-        colors: ClerkThemeColors(
-          background: scheme.surface,
-          altBackground: scheme.surface,
-          borderSide: scheme.outlineVariant,
-          text: scheme.onSurface,
-          icon: scheme.onSurfaceVariant,
-          lightweightText: scheme.onSurfaceVariant,
-          error: scheme.error,
-          accent: scheme.primary,
-        ),
-      ),
-    ],
+    extensions: [palette],
   );
 }

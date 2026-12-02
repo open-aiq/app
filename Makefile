@@ -1,5 +1,12 @@
 FLUTTER ?= flutter
 
+# The Flutter version the app is pinned to (environment.flutter in
+# pubspec.yaml); flutter:check compares it with the one installed.
+FLUTTER_PIN := $(shell sed -n 's/^  flutter: *\([0-9][0-9.]*\) *$$/\1/p' pubspec.yaml)
+
+# Prints each CI step's header, command and result (scripts/ci-step.sh).
+CI_STEP := bash scripts/ci-step.sh
+
 # Settings compiled into the app (API_URL, CLERK_PUBLISHABLE_KEY) live in
 # env/<ENV>.json and are passed with --dart-define-from-file.
 ENV ?= production
@@ -24,7 +31,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -32,11 +39,29 @@ help:
 	@echo ""
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ": "); if (i) printf "  %-20s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2); else print "" }'
 
-## init: Install Dart/Flutter dependencies and check the toolchain
+## init: Check Flutter (pubspec.yaml), then flutter pub get
 init:
-	$(FLUTTER) --version
+	@$(MAKE) --no-print-directory flutter:check
 	$(FLUTTER) pub get
 	@test -f android/key.properties || echo "note: android/key.properties is missing; release builds use the debug key until you run 'make keystore'."
+	@command -v pod >/dev/null 2>&1 || echo "note: CocoaPods isn't installed. iOS builds need it: mise use -g cocoapods (or brew install cocoapods)."
+
+## flutter:check: Check the installed Flutter is the one pubspec.yaml pins
+flutter\:check:
+	@have="$$($(FLUTTER) --version --machine 2>/dev/null | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')"; \
+	if [ "$$have" = "$(FLUTTER_PIN)" ]; then echo "Flutter $$have, as pinned."; exit 0; fi; \
+	if [ -z "$$have" ]; then \
+		echo "error: Flutter $(FLUTTER_PIN) is needed (pinned in pubspec.yaml), but $(FLUTTER) isn't installed."; \
+	else \
+		echo "error: Flutter $(FLUTTER_PIN) is needed (pinned in pubspec.yaml), but $(FLUTTER) is $$have."; \
+	fi; \
+	echo "Install it, then run make init again:"; \
+	echo "  mise (recommended): mise use -g flutter@$(FLUTTER_PIN)"; \
+	echo "  FVM:                fvm install $(FLUTTER_PIN) && fvm use $(FLUTTER_PIN)"; \
+	echo "  or download it:     https://docs.flutter.dev/install/archive"; \
+	echo "With mise, change versions through mise, not flutter upgrade (that edits the install in place)."; \
+	echo "To move to a new Flutter, raise environment.flutter in pubspec.yaml and fix what the analyzer finds."; \
+	exit 1
 
 ## devices: List connected phones, simulators and emulators
 devices:
@@ -88,22 +113,32 @@ verify:
 	@$(MAKE) --no-print-directory lint:check
 	@$(MAKE) --no-print-directory test
 
-## ci: Run every CI step, as PRs into main and make release do: ci:format, ci:lint, ci:test
+## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test
 ci:
+	@$(MAKE) --no-print-directory ci:flutter
 	@$(MAKE) --no-print-directory ci:format
 	@$(MAKE) --no-print-directory ci:lint
 	@$(MAKE) --no-print-directory ci:test
 
+## ci:flutter: CI step: check the installed Flutter is the pinned one
+ci\:flutter:
+	@$(CI_STEP) ci:flutter "Flutter version" "flutter --version = $(FLUTTER_PIN)" \
+		$(MAKE) --no-print-directory --silent flutter:check
+
 ## ci:format: CI step: check Dart formatting
 ci\:format:
-	@$(MAKE) --no-print-directory format:check
+	@$(CI_STEP) ci:format "Dart formatting" "dart format --set-exit-if-changed lib test" \
+		$(MAKE) --no-print-directory --silent format:check
 
 ## ci:lint: CI step: run the Dart analyzer
 ci\:lint:
-	@$(MAKE) --no-print-directory lint:check
+	@$(CI_STEP) ci:lint "Dart analyzer" "flutter analyze" \
+		$(MAKE) --no-print-directory --silent lint:check
 
 ## ci:test: CI step: run unit and widget tests
-ci\:test: test
+ci\:test:
+	@$(CI_STEP) ci:test "Unit and widget tests" "flutter test" \
+		$(MAKE) --no-print-directory --silent test
 
 ## build:apk: Build a release APK — make build:apk [ENV=production|local]
 build\:apk:

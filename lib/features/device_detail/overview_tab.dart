@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../api/models.dart';
 import '../../errors.dart';
@@ -175,8 +175,7 @@ class _OverviewTabState extends State<OverviewTab>
                         const EmptyView(
                           illustration: MonitorIllustration(size: 110),
                           title: 'No readings yet',
-                          message:
-                              'The first reading appears shortly after the monitor joins WiFi.',
+                          message: 'The first reading appears shortly after the monitor joins WiFi.',
                         ),
                       ],
                     );

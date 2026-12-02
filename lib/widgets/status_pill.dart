@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../tokens.g.dart';
 
@@ -25,10 +25,8 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: foreground,
-      fontWeight: FontWeight.w600,
-    );
+    final text = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(color: foreground, fontWeight: FontWeight.w600);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(

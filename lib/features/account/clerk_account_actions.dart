@@ -1,16 +1,16 @@
 import 'dart:async';
 
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
-import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../api/api_client.dart';
+import '../auth/auth_state.dart';
 import 'account.dart';
 
 /// [AccountActions] for the signed-in Clerk user, plus our backend for
 /// deleting the account. Built in `main.dart`.
 ///
-/// While the app's `ClerkErrorListener` is listening, Clerk reports failures
+/// While the app's `AuthErrorListener` is listening, Clerk reports failures
 /// on its error stream instead of throwing. Each call listens to that stream
 /// and turns what it hears into an [AccountActionException], so the account
 /// screen knows the change didn't go through.
@@ -19,7 +19,7 @@ class ClerkAccountActions extends AccountActions {
     auth.addListener(notifyListeners);
   }
 
-  final ClerkAuthState auth;
+  final AuthState auth;
   final ApiClient api;
 
   /// The providers the account screen knows how to show.
@@ -210,24 +210,13 @@ class ClerkAccountActions extends AccountActions {
       // The error stream delivers asynchronously; let it catch up.
       await Future<void>.delayed(Duration.zero);
       if (reported case final error?) {
-        throw AccountActionException(_message(error));
+        throw AccountActionException(authErrorMessage(error));
       }
       return result;
     } on clerk.ClerkError catch (error) {
-      throw AccountActionException(_message(error));
+      throw AccountActionException(authErrorMessage(error));
     } finally {
       await errors.cancel();
     }
-  }
-
-  static String _message(clerk.ClerkError error) {
-    final text = switch (error.code) {
-      clerk.ClerkErrorCode.serverErrorResponse => error.argument,
-      clerk.ClerkErrorCode.externalError => null,
-      _ => error.toString(),
-    };
-    return text == null || text.isEmpty
-        ? 'That didn’t go through. Check your connection and try again.'
-        : text;
   }
 }
