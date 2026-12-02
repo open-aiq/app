@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+
 import '../tokens.g.dart';
 import '../theme.dart';
 
@@ -383,6 +384,6 @@ Future<bool> confirmDialog(
 }
 
 /// Shows a short confirmation at the bottom of the screen.
-void showSnack(BuildContext context, String message) => ScaffoldMessenger.of(
-  context,
-).showSnackBar(SnackBar(content: Text(message)));
+void showSnack(BuildContext context, String message) =>
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));

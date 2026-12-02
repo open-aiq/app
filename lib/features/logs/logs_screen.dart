@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
@@ -88,9 +88,8 @@ class _LogsViewState extends State<LogsView> {
     setState(() => _loading = true);
     String? error;
     try {
-      final page = await AppServices.of(
-        context,
-      ).api.logs(widget.device.id, minLevel: _minLevel, before: before);
+      final page = await AppServices.of(context).api
+          .logs(widget.device.id, minLevel: _minLevel, before: before);
       if (!mounted || generation != _generation) return;
       setState(() {
         if (before == null) _entries.clear();
@@ -170,8 +169,7 @@ class _LogsViewState extends State<LogsView> {
             const EmptyView(
               illustration: MonitorIllustration(size: 110),
               title: 'All quiet',
-              message:
-                  'Warnings, errors and important events from the monitor will show up here.',
+              message: 'Warnings, errors and important events from the monitor will show up here.',
             ),
           ],
         ),

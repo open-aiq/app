@@ -1,5 +1,12 @@
 FLUTTER ?= flutter
 
+# The Flutter version the app is pinned to (environment.flutter in
+# pubspec.yaml); flutter:check compares it with the one installed.
+FLUTTER_PIN := $(shell sed -n 's/^  flutter: *\([0-9][0-9.]*\) *$$/\1/p' pubspec.yaml)
+
+# Prints each CI step's header, command and result (scripts/ci-step.sh).
+CI_STEP := bash scripts/ci-step.sh
+
 # Settings compiled into the app (API_URL, CLERK_PUBLISHABLE_KEY) live in
 # env/<ENV>.json and are passed with --dart-define-from-file.
 ENV ?= production
@@ -24,7 +31,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -33,10 +40,20 @@ help:
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ": "); if (i) printf "  %-20s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2); else print "" }'
 
 ## init: Install Dart/Flutter dependencies and check the toolchain
-init:
-	$(FLUTTER) --version
+init: flutter\:check
 	$(FLUTTER) pub get
 	@test -f android/key.properties || echo "note: android/key.properties is missing; release builds use the debug key until you run 'make keystore'."
+
+## flutter:check: Check the installed Flutter is the one pubspec.yaml pins
+flutter\:check:
+	@have="$$($(FLUTTER) --version --machine 2>/dev/null | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')"; \
+	if [ "$$have" != "$(FLUTTER_PIN)" ]; then \
+		echo "error: this app is pinned to Flutter $(FLUTTER_PIN) (pubspec.yaml), but $(FLUTTER) is $${have:-missing}."; \
+		echo "Switch to $(FLUTTER_PIN) (e.g. git -C \"\$$(dirname \$$(dirname \$$(command -v $(FLUTTER))))\" checkout $(FLUTTER_PIN)),"; \
+		echo "or, to upgrade, raise environment.flutter in pubspec.yaml and fix what the analyzer finds."; \
+		exit 1; \
+	fi; \
+	echo "Flutter $$have, as pinned."
 
 ## devices: List connected phones, simulators and emulators
 devices:
@@ -88,22 +105,32 @@ verify:
 	@$(MAKE) --no-print-directory lint:check
 	@$(MAKE) --no-print-directory test
 
-## ci: Run every CI step, as PRs into main and make release do: ci:format, ci:lint, ci:test
+## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test
 ci:
+	@$(MAKE) --no-print-directory ci:flutter
 	@$(MAKE) --no-print-directory ci:format
 	@$(MAKE) --no-print-directory ci:lint
 	@$(MAKE) --no-print-directory ci:test
 
+## ci:flutter: CI step: check the installed Flutter is the pinned one
+ci\:flutter:
+	@$(CI_STEP) ci:flutter "Flutter version" "flutter --version = $(FLUTTER_PIN)" \
+		$(MAKE) --no-print-directory --silent flutter:check
+
 ## ci:format: CI step: check Dart formatting
 ci\:format:
-	@$(MAKE) --no-print-directory format:check
+	@$(CI_STEP) ci:format "Dart formatting" "dart format --set-exit-if-changed lib test" \
+		$(MAKE) --no-print-directory --silent format:check
 
 ## ci:lint: CI step: run the Dart analyzer
 ci\:lint:
-	@$(MAKE) --no-print-directory lint:check
+	@$(CI_STEP) ci:lint "Dart analyzer" "flutter analyze" \
+		$(MAKE) --no-print-directory --silent lint:check
 
 ## ci:test: CI step: run unit and widget tests
-ci\:test: test
+ci\:test:
+	@$(CI_STEP) ci:test "Unit and widget tests" "flutter test" \
+		$(MAKE) --no-print-directory --silent test
 
 ## build:apk: Build a release APK — make build:apk [ENV=production|local]
 build\:apk:

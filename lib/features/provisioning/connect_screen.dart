@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../ble/discovery.dart';
 import '../../errors.dart';
@@ -163,9 +163,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         setState(() {
           _connectingTo = null;
           // Not friendlyError: a timeout here is Bluetooth, not the server.
-          _error = e is BleProtocolException
-              ? e.message
-              : "Couldn't connect. Check the monitor's still in pairing mode, and that you entered the code shown on it.";
+          _error = e is BleProtocolException ? e.message : "Couldn't connect. Check the monitor's still in pairing mode, and that you entered the code shown on it.";
         });
       }
     }
