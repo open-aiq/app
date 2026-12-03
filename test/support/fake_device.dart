@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app/ble/protocol.dart';
 
 /// In-memory emulation of the firmware's BLE command handler
-/// (device/src/main.rs `handle_ble`), for protocol and wizard tests.
+/// (device/src/ble/handler.rs `handle`), for protocol and wizard tests.
 class FakeDevice implements LineTransport {
   final _out = StreamController<String>.broadcast();
   final List<String> received = [];

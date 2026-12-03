@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../api/api_client.dart';
+import '../api/endpoints.dart';
 import 'fixtures.dart';
 
 /// An in-memory backend for the gallery and the hosted prototype. It answers
@@ -16,8 +17,10 @@ class MockApi {
   /// How long each request takes, so skeletons and pending states show.
   final Duration delay;
 
+  static const _baseUrl = 'https://prototype.invalid/api/v1';
+
   late final ApiClient client = ApiClient(
-    baseUrl: 'https://prototype.invalid/api/v1',
+    baseUrl: _baseUrl,
     tokenProvider: () async => null,
     httpClient: MockClient(_handle),
   );
@@ -27,47 +30,47 @@ class MockApi {
 
   Future<http.Response> _handle(http.Request request) async {
     await Future<void>.delayed(delay);
-    final path = request.url.path.replaceFirst('/api/v1', '');
-    final segments = path.split('/').where((s) => s.isNotEmpty).toList();
+    final path = request.url.path.replaceFirst(Uri.parse(_baseUrl).path, '');
     final method = request.method;
 
-    if (path == '/account' && method == 'DELETE') return _empty();
-    if (segments.isEmpty || segments.first != 'devices') return _notFound();
-    if (segments.length == 1 && method == 'GET') {
+    if (path == ApiPath.account && method == 'DELETE') return _empty();
+    if (path == ApiPath.devices && method == 'GET') {
       return _json({'data': _devices});
     }
+    if (!path.startsWith('${ApiPath.devices}/')) return _notFound();
 
+    final segments = path.split('/').where((s) => s.isNotEmpty).toList();
     final device = _devices.where((d) => d['id'] == segments[1]).firstOrNull;
     if (device == null) return _notFound();
     final id = device['id'] as String;
-    final action = segments.length > 2 ? segments.sublist(2).join('/') : '';
 
-    switch ((method, action)) {
-      case ('PATCH', ''):
+    switch ((method, path)) {
+      case ('PATCH', final p) when p == ApiPath.device(id):
         final patch = (jsonDecode(request.body) as Map).cast<String, Object?>();
         device.addAll(patch);
         return _json({'data': device});
-      case ('DELETE', ''):
+      case ('DELETE', final p) when p == ApiPath.device(id):
         _devices.remove(device);
         return _empty();
-      case ('GET', 'current'):
+      case ('GET', final p) when p == ApiPath.current(id):
         final current = currentJson(id);
         if (current == null) {
           return _problem(
             404,
             'No readings yet',
-            type: 'https://docs.air-iq.net/reference/errors/#no-readings',
+            type:
+                'https://docs.air-iq.net/reference/errors/${ProblemType.noReadings}',
           );
         }
         return _json({'data': current});
-      case ('GET', 'historical'):
+      case ('GET', final p) when p == ApiPath.historical(id):
         final timeline = request.url.queryParameters['timeline'] ?? 'daily';
         return _json({'data': historyJson(id, timeline)});
-      case ('GET', 'ota'):
+      case ('GET', final p) when p == ApiPath.ota(id):
         return _json({
           'data': {...otaJson(id), 'job': _jobs[id]},
         });
-      case ('POST', 'ota/approve'):
+      case ('POST', final p) when p == ApiPath.otaApprove(id):
         final job = _jobs[id] = otaJobJson('approved');
         device['ota'] = {
           'status': 'approved',
@@ -75,7 +78,7 @@ class MockApi {
           'progress': 0,
         };
         return _json({'data': job});
-      case ('POST', 'ota/cancel'):
+      case ('POST', final p) when p == ApiPath.otaCancel(id):
         final job = _jobs.remove(id);
         if (job == null) return _problem(409, 'No update to cancel');
         device['ota'] = {
@@ -85,7 +88,7 @@ class MockApi {
         return _json({
           'data': {...job, 'status': 'cancelled'},
         });
-      case ('GET', 'logs'):
+      case ('GET', final p) when p == ApiPath.logs(id):
         return _json({
           'data': _filterLogs(logsJson(id), request.url.queryParameters),
           'next_before': null,

@@ -1,0 +1,4 @@
+# Test tags. `readme` is the README stub check (test/readme_test.dart):
+# `make test` skips it and `make readme:check` runs it.
+tags:
+  readme:
