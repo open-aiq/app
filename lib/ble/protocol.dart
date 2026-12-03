@@ -1,6 +1,6 @@
 // Open AIQ BLE provisioning protocol over the Nordic UART Service:
 // framing, parsing and the request/response session. The vocabulary
-// (UUIDs, commands, replies, error codes) lives in wire.dart.
+// (UUIDs, commands, replies, error codes) lives in ble_wire.dart.
 // Spec: https://docs.air-iq.net/device/ble/
 //
 // Phone -> device: newline-terminated text commands written to RX.
@@ -10,9 +10,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'wire.dart';
+import 'ble_wire.dart';
 
-export 'wire.dart';
+export 'ble_wire.dart';
 
 class BleProtocolException implements Exception {
   BleProtocolException(this.message) : code = null;

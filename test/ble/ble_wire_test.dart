@@ -1,9 +1,9 @@
-import 'package:app/ble/wire.dart';
+import 'package:app/ble/ble_wire.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   // The one place the wire strings are spelled out. If this fails, the
-  // firmware (device/src/ble/wire/) and the protocol docs need the same
+  // firmware (device/src/ble/ble_wire/) and the protocol docs need the same
   // change.
   test('wire format is unchanged', () {
     const lines = {
@@ -89,7 +89,7 @@ void main() {
   });
 
   // The service and limits the firmware is built with
-  // (UUIDs: device/src/ble/wire/service.rs; RX_BUFFER_LIMIT:
+  // (UUIDs: device/src/ble/ble_wire/service.rs; RX_BUFFER_LIMIT:
   // device/src/ble/mod.rs).
   test('service and framing are unchanged', () {
     expect(nusServiceUuid, '6E400001-B5A3-F393-E0A9-E50E24DCCA9E');

@@ -1,10 +1,10 @@
 // The BLE provisioning vocabulary: the service UUIDs and every command the
 // phone sends and every line the device sends back. Mirrors
-// device/src/ble/wire/ (command.rs, reply.rs, error.rs, service.rs);
+// device/src/ble/ble_wire/ (command.rs, reply.rs, error.rs, service.rs);
 // keep the two in step. Spec:
 // https://docs.air-iq.net/device/ble/
 //
-// Lines are `KEY` or `KEY:value`. test/ble/wire_test.dart pins every string.
+// Lines are `KEY` or `KEY:value`. test/ble/ble_wire_test.dart pins every string.
 
 /// The Nordic UART Service the monitor advertises in pairing mode.
 const nusServiceUuid = '6E400001-B5A3-F393-E0A9-E50E24DCCA9E';
