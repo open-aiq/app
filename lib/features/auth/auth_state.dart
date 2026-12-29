@@ -3,35 +3,40 @@ import 'dart:async';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
+import 'native_sign_in.dart';
 import 'secure_persistor.dart';
-import 'sso_web_view.dart';
 
 /// The signed-in state, on Clerk's plain-Dart client (`clerk_auth`).
 ///
 /// The same Clerk accounts sign in to the web dashboard and the backend.
 /// This replaces `clerk_flutter`, which the app only used for this state,
-/// the GitHub/Google sign-in web view and an error snackbar, and which
+/// a GitHub/Google sign-in web view and an error snackbar, and which
 /// pulled in Flutter's old Material library and a stack of unused packages.
 ///
 /// Screens read it with `AuthScope.of(context)` and rebuild when it changes.
 /// While something listens to [errorStream] (the app's `AuthErrorListener`),
 /// Clerk errors go there instead of being thrown.
 class AuthState extends clerk.Auth with ChangeNotifier {
-  AuthState._(clerk.AuthConfig config) : super(config: config);
+  AuthState._(clerk.AuthConfig config, this._native) : super(config: config);
+
+  final NativeSignIn _native;
 
   /// Starts Clerk for [publishableKey], with the session kept in secure
   /// storage.
   static Future<AuthState> create({
     required String publishableKey,
     clerk.Persistor? persistor,
+    @visibleForTesting clerk.HttpService? httpService,
+    @visibleForTesting NativeSignIn? native,
   }) async {
     final state = AuthState._(
       clerk.AuthConfig(
         publishableKey: publishableKey,
         persistor: persistor ?? SecurePersistor(),
+        httpService: httpService,
       ),
+      native ?? NativeSignIn(),
     );
     await state.initialize();
     return state;
@@ -90,9 +95,9 @@ class AuthState extends clerk.Auth with ChangeNotifier {
 
   @override
   Future<void> signOut() async {
-    // Forget the provider's sign-in too, so the next person on this phone
-    // isn't signed straight back in to someone else's GitHub or Google.
-    await WebViewCookieManager().clearCookies();
+    // Forget the Google account picked here too. A GitHub sign-in belongs
+    // to the phone's browser, so it stays there.
+    await _native.signOut(webId: _googleWebId);
     await super.signOut();
   }
 
@@ -121,37 +126,81 @@ class AuthState extends clerk.Auth with ChangeNotifier {
     return null;
   }
 
-  /// Signs in with an OAuth provider (Google, GitHub, …) in an in-app web view.
-  Future<void> ssoSignIn(BuildContext context, clerk.Strategy strategy) async {
-    await safelyCall(() => oauthSignIn(strategy: strategy, redirect: null));
+  /// The Google web client ID on Clerk's Google connection; empty if unset.
+  String get _googleWebId => env.display.googleOneTapClientId ?? '';
+
+  /// Signs in with an OAuth provider: Google's account picker where the phone
+  /// has one, otherwise the phone's browser sheet. Returns false if the user
+  /// closed it or it couldn't open.
+  Future<bool> ssoSignIn(clerk.Strategy strategy) async {
+    final method = _native.methodFor(strategy, webId: _googleWebId);
+    if (method == SignInMethod.googleNative) {
+      switch (await _native.google(webId: _googleWebId)) {
+        case GoogleToken(:final idToken):
+          await safelyCall(
+            () => idTokenSignIn(
+              provider: clerk.IdTokenProvider.google,
+              token: idToken,
+            ),
+          );
+          return true;
+        case GoogleCanceled():
+          return false;
+        case GoogleUnavailable():
+          break; // The browser sheet still works.
+      }
+    }
+    await safelyCall(
+      () => oauthSignIn(strategy: strategy, redirect: NativeSignIn.redirect),
+    );
     final url =
         client.signIn?.firstFactorVerification?.externalVerificationRedirectUrl;
-    if (url == null || !context.mounted) return;
-    final redirect = await SsoWebView.open(context, strategy, Uri.parse(url));
-    if (redirect == null) return;
-    await safelyCall(() => _completeSso(Uri.parse(redirect)));
+    if (url == null) return false;
+    final redirect = await _openBrowser(url);
+    if (redirect == null) return false;
+    await safelyCall(() => _completeSso(redirect));
+    return true;
   }
 
-  /// Connects an OAuth account to the signed-in user in an in-app web view.
-  Future<void> ssoConnect(BuildContext context, clerk.Strategy strategy) async {
-    final before = user?.externalAccounts?.toSet() ?? {};
-    await safelyCall(() => oauthConnect(strategy: strategy, redirect: null));
+  /// Connects an OAuth account to the signed-in user in the browser sheet.
+  /// Clerk has no way to connect one from an ID token.
+  Future<void> ssoConnect(clerk.Strategy strategy) async {
+    await safelyCall(
+      () => oauthConnect(strategy: strategy, redirect: NativeSignIn.redirect),
+    );
     final pending = user?.externalAccounts?.firstWhereOrNull(
       (account) =>
           account.verification.strategy == strategy && !account.isVerified,
     );
     final url = pending?.verification.externalVerificationRedirectUrl;
-    if (url == null || !context.mounted) return;
-    final redirect = await SsoWebView.open(context, strategy, Uri.parse(url));
-    if (redirect == null) return;
-    await safelyCall(refreshClient);
-    final after = user?.externalAccounts?.toSet() ?? {};
-    if (after.difference(before).isEmpty) {
+    if (pending == null || url == null) return;
+    if (await _openBrowser(url) == null) return;
+    // super, because this class skips refreshes during a safelyCall.
+    await safelyCall(() => super.refreshClient());
+    final connected = user?.externalAccounts?.any(
+      (account) => account.id == pending.id && account.isVerified,
+    );
+    if (connected != true) {
       handleError(
         clerk.ClerkError.clientAppError(
           message: 'That account wasn’t connected. Try again.',
         ),
       );
+    }
+  }
+
+  /// Opens the browser sheet; null if it was closed or couldn't open.
+  Future<Uri?> _openBrowser(String url) async {
+    try {
+      return await _native.browser(Uri.parse(url));
+    } on Exception catch (error) {
+      debugPrint('AuthState: browser sheet: $error');
+      handleError(
+        clerk.ClerkError.clientAppError(
+          message: 'Couldn’t open the sign-in page. Try again.',
+        ),
+      );
+      return null;
     }
   }
 
@@ -163,10 +212,11 @@ class AuthState extends clerk.Auth with ChangeNotifier {
     if (redirect.queryParameters['rotating_token_nonce'] case final token?) {
       await completeOAuthSignIn(token: token);
     } else {
-      // A new user: the sign-in becomes a sign-up.
-      await refreshClient();
-      await transfer();
+      // super, because this class skips refreshes during a safelyCall.
+      await super.refreshClient();
     }
+    // A new user: the sign-in becomes a sign-up. Otherwise this does nothing.
+    await transfer();
   }
 }
 
