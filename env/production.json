@@ -1,4 +1,5 @@
 {
   "API_URL": "https://api.air-iq.net/api/v1",
-  "CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuYWlyLWlxLm5ldCQ"
+  "CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuYWlyLWlxLm5ldCQ",
+  "GOOGLE_IOS_CLIENT_ID": "946871940269-odbqf6re3die47pmc14a56s7otlhb01m.apps.googleusercontent.com"
 }

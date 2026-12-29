@@ -22,6 +22,13 @@ class AppConfig {
     'CLERK_PUBLISHABLE_KEY',
   );
 
+  /// This app's Google client ID on iOS; it isn't secret. Info.plist needs the
+  /// same ID reversed as a URL scheme. While it's empty, Google sign-in on iOS
+  /// uses the browser sheet. Android needs no ID here.
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+  );
+
   /// Shown on the Settings screen. `make release` keeps it in step with pubspec.yaml.
   static const appVersion = '0.4.7';
 
