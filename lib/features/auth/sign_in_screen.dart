@@ -67,8 +67,13 @@ class _SignInScreenState extends State<SignInScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
     try {
-      // ssoSignIn handles its own errors and the in-app browser.
-      await auth.ssoSignIn(context, strategy);
+      // ssoSignIn handles its own errors and the phone's sign-in screens.
+      final finished = await auth.ssoSignIn(strategy);
+      if (!finished || !mounted || auth.isSignedIn) return;
+      await auth.safelyCall(() async {
+        await _prepareSecondStage(auth);
+        await _continueSignUp(auth);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -187,21 +192,28 @@ class _SignInScreenState extends State<SignInScreen> {
         password: password,
         passwordConfirmation: password,
       );
-      final signUp = auth.signUp;
-      if (signUp == null) return; // Signed in already.
-      if (signUp.unverified(clerk.Field.emailAddress)) {
-        // Sends the verification email.
-        await auth.attemptSignUp(strategy: clerk.Strategy.emailCode);
-      } else if (signUp.missingFields.isNotEmpty) {
-        auth.handleError(
-          clerk.ClerkError.clientAppError(
-            message:
-                'Your account needs more details. Finish signing up on the '
-                'web dashboard.',
-          ),
-        );
-      }
+      await _continueSignUp(auth);
     });
+  }
+
+  /// Moves a new account on to what Clerk still needs, if anything.
+  Future<void> _continueSignUp(AuthState auth) async {
+    final signUp = auth.signUp;
+    if (signUp == null) return; // Signed in already.
+    if (signUp.unverified(clerk.Field.emailAddress)) {
+      // Google and GitHub sign-ups can start from the sign-in page.
+      _mode = _Mode.signUp;
+      // Sends the verification email.
+      await auth.attemptSignUp(strategy: clerk.Strategy.emailCode);
+    } else if (signUp.missingFields.isNotEmpty) {
+      auth.handleError(
+        clerk.ClerkError.clientAppError(
+          message:
+              'Your account needs more details. Finish signing up on the '
+              'web dashboard.',
+        ),
+      );
+    }
   }
 
   Future<void> _submitSignUpCode(AuthState auth) {

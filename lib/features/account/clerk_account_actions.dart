@@ -136,9 +136,9 @@ class ClerkAccountActions extends AccountActions {
         '${providerLabel(provider)} can’t be connected yet.',
       );
     }
-    // ssoConnect opens the provider in an in-app browser and links the
+    // ssoConnect opens the provider in the browser sheet and links the
     // account when you come back.
-    await _call(() => auth.ssoConnect(context, strategy));
+    await _call(() => auth.ssoConnect(strategy));
   }
 
   @override
