@@ -6,6 +6,7 @@ import '../../api/api_client.dart';
 import '../../api/models.dart';
 import '../../errors.dart';
 import '../../ble/protocol.dart';
+import '../../monitor_location.dart';
 import '../settings/monitor_maintenance.dart';
 
 enum ProvisioningStep {
@@ -109,9 +110,12 @@ class ProvisioningController extends ChangeNotifier {
   });
 
   /// Sends the location (when given), saves, then verifies the device online.
-  Future<void> submitLocation({double? lat, double? lon}) async {
+  Future<void> submitLocation([MonitorLocation? location]) async {
     final saved = await _run(() async {
-      if (lat != null && lon != null) await session.setLocation(lat, lon);
+      if (location != null && !await session.setLocation(location)) {
+        // Older firmware can't send its location, so the app does.
+        await api.addLocation(device!.id, location);
+      }
       step = ProvisioningStep.saving;
       _notify();
       final result = await session.save();

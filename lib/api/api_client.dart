@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../monitor_location.dart';
 import 'endpoints.dart';
 import 'models.dart';
 
@@ -149,6 +150,31 @@ class ApiClient {
 
   Future<CreatedDevice> rotateKey(String id) async => CreatedDevice.fromJson(
     _data(await _request('POST', ApiPath.rotateKey(id))),
+  );
+
+  /// Where the monitor has been, newest first, so the first is current.
+  Future<List<LoggedLocation>> locations(String id) async =>
+      _list(await _request('GET', ApiPath.locations(id)))
+          .map(LoggedLocation.fromJson)
+          .toList();
+
+  /// Sets where the monitor is, without needing the monitor.
+  Future<LoggedLocation> addLocation(
+    String id,
+    MonitorLocation location,
+  ) async => LoggedLocation.fromJson(
+    _data(
+      await _request(
+        'POST',
+        ApiPath.locations(id),
+        body: {
+          'lat': location.lat,
+          'lon': location.lon,
+          if (location.address.isNotEmpty) 'address': location.address,
+          'ts': location.timestamp,
+        },
+      ),
+    ),
   );
 
   Future<void> deleteDevice(String id) =>

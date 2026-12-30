@@ -110,6 +110,34 @@ class CreatedDevice {
   final String deviceKey;
 }
 
+/// One entry of a monitor's location log, which only its owner can read.
+class LoggedLocation {
+  const LoggedLocation({
+    required this.lat,
+    required this.lon,
+    this.address,
+    this.takenAt,
+  });
+
+  factory LoggedLocation.fromJson(Map<String, dynamic> json) => LoggedLocation(
+    lat: _double(json['lat']),
+    lon: _double(json['lon']),
+    address: json['address'] as String?,
+    takenAt: _date(json['taken_at']),
+  );
+
+  final double lat;
+  final double lon;
+
+  /// Null when only the coordinates are known.
+  final String? address;
+  final DateTime? takenAt;
+
+  /// The address, or the coordinates without one.
+  String get label =>
+      address ?? '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}';
+}
+
 class Metrics {
   const Metrics({
     this.pm1 = 0,

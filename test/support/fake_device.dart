@@ -12,6 +12,11 @@ class FakeDevice implements LineTransport {
   String password = '';
   double lat = 0;
   double lon = 0;
+  String address = '';
+  int locationTime = 0;
+
+  /// Firmware from before the monitor sent its own location.
+  bool oldFirmware = false;
   String deviceId = '';
   String deviceKey = '';
   bool wifiJoins = true;
@@ -160,6 +165,12 @@ class FakeDevice implements LineTransport {
               lon = degrees;
               _send(_okSet(Setter.longitude, degrees.toStringAsFixed(6)));
             }
+          case Setter.address when !oldFirmware:
+            address = value;
+            _send(Reply.okAddressSet);
+          case Setter.locationTime when !oldFirmware:
+            locationTime = int.parse(value);
+            _send(_okSet(Setter.locationTime, value));
           case Setter.deviceId:
             deviceId = value;
             _send(_okSet(Setter.deviceId, value));
