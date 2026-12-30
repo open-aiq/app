@@ -70,7 +70,7 @@ void main() {
   test('a link that drops mid-change says the monitor disconnected', () async {
     device.dropOnNextCommand = true;
     await expectLater(
-      maintenance.setLocation(51.5, -0.12),
+      maintenance.setWifi('Home', 'secret'),
       throwsA(
         isA<BleProtocolException>().having(
           (e) => e.message,

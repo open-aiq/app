@@ -22,6 +22,8 @@ void main() {
       Setter.password: 'PASS',
       Setter.latitude: 'LAT',
       Setter.longitude: 'LON',
+      Setter.address: 'ADDR',
+      Setter.locationTime: 'LOCTIME',
       Setter.deviceId: 'DEVID',
       Setter.deviceKey: 'DEVKEY',
       Reply.pong: 'PONG',
@@ -41,6 +43,7 @@ void main() {
       Reply.okOtaCheck: 'OK: ota check',
       Reply.okPasswordSet: 'OK: password set',
       Reply.okDeviceKeySet: 'OK: device key set',
+      Reply.okAddressSet: 'OK: address set',
       Reply.otaNone: 'OTA:NONE',
       Reply.otaFailed: 'OTA:FAILED',
       Reply.otaStarting: 'OTA:STARTING',
@@ -80,6 +83,8 @@ void main() {
       DeviceErrorCode.invalidUtf8: 'ERROR:INVALID_UTF8',
       DeviceErrorCode.invalidLat: 'ERROR:INVALID_LAT',
       DeviceErrorCode.invalidLon: 'ERROR:INVALID_LON',
+      DeviceErrorCode.invalidAddress: 'ERROR:INVALID_ADDR',
+      DeviceErrorCode.invalidLocationTime: 'ERROR:INVALID_LOCTIME',
       DeviceErrorCode.unknownCommand: 'ERROR:UNKNOWN_COMMAND',
     };
     errors.forEach((code, line) => expect('$errorPrefix$code', line));

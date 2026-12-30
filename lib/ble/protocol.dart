@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../monitor_location.dart';
 import 'ble_wire.dart';
 
 export 'ble_wire.dart';
@@ -381,15 +382,32 @@ class AiqSession {
     );
   }
 
-  Future<void> setLocation(double lat, double lon) async {
+  /// Stages [location] on the monitor, which sends it to the backend once
+  /// it's saved and online. Returns false when the firmware is too old to
+  /// send it; the app then has to.
+  Future<bool> setLocation(MonitorLocation location) async {
     await expect(
-      setter(Setter.latitude, lat.toStringAsFixed(6)),
+      setter(Setter.latitude, location.lat.toStringAsFixed(6)),
       (line) => line.startsWith(Reply.okSet(Setter.latitude)),
     );
     await expect(
-      setter(Setter.longitude, lon.toStringAsFixed(6)),
+      setter(Setter.longitude, location.lon.toStringAsFixed(6)),
       (line) => line.startsWith(Reply.okSet(Setter.longitude)),
     );
+    try {
+      await expect(
+        setter(Setter.address, location.address),
+        (line) => line == Reply.okAddressSet,
+      );
+      await expect(
+        setter(Setter.locationTime, '${location.timestamp}'),
+        (line) => line.startsWith(Reply.okSet(Setter.locationTime)),
+      );
+      return true;
+    } on BleProtocolException catch (e) {
+      if (e.code == DeviceErrorCode.unknownCommand) return false;
+      rethrow;
+    }
   }
 
   Future<void> setCredentials(String deviceId, String deviceKey) async {

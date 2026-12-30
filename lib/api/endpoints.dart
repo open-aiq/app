@@ -15,6 +15,7 @@ abstract final class ApiPath {
   static String otaApprove(String id) => '${ota(id)}/approve';
   static String otaCancel(String id) => '${ota(id)}/cancel';
   static String logs(String id) => '${device(id)}/logs';
+  static String locations(String id) => '${device(id)}/locations';
 }
 
 /// The `type` fragments of problem documents (RFC 9457) the app reacts to.

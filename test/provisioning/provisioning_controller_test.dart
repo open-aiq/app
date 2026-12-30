@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:app/api/api_client.dart';
 import 'package:app/ble/protocol.dart';
 import 'package:app/features/provisioning/provisioning_controller.dart';
+import 'package:app/monitor_location.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -32,6 +33,9 @@ class FakeBackend {
   int currentCalls = 0;
   int registered = 0;
 
+  /// Bodies the app itself sent to the location log.
+  final List<Object?> locations = [];
+
   ApiClient client() => ApiClient(
     baseUrl: 'https://api.test/api/v1',
     tokenProvider: () async => 'jwt',
@@ -58,6 +62,11 @@ class FakeBackend {
               'name': 'Balcony',
               'device_key': 'sk_new',
             },
+          }, 201);
+        case 'POST /api/v1/devices/uuid-new/locations':
+          locations.add(jsonDecode(request.body));
+          return _json({
+            'data': {'lat': 24.86, 'lon': 67.0},
           }, 201);
         case 'POST /api/v1/devices/uuid-new/rotate-key':
           return _json({
@@ -104,7 +113,34 @@ ProvisioningController _controller(
   verifyTimeout: verifyTimeout,
 );
 
+final _place = MonitorLocation(
+  lat: 24.86,
+  lon: 67,
+  address: '1 Example Street',
+  takenAt: DateTime.fromMillisecondsSinceEpoch(1793700000000),
+);
+
 void main() {
+  test('sends the location itself when the firmware is too old to', () async {
+    final device = FakeDevice()..oldFirmware = true;
+    final backend = FakeBackend();
+    final controller = _controller(device, backend);
+    await controller.start();
+    await controller.register(name: 'Balcony');
+    await controller.submitWifi('Home', 'pw');
+    await controller.submitLocation(_place);
+
+    expect(controller.step, ProvisioningStep.done);
+    expect(backend.locations, [
+      {
+        'lat': 24.86,
+        'lon': 67.0,
+        'address': '1 Example Street',
+        'ts': 1793700000,
+      },
+    ]);
+  });
+
   test(
     'registers a new device, sends WiFi and location, then sees it online',
     () async {
@@ -128,11 +164,13 @@ void main() {
       await controller.submitWifi('Home, Upstairs', 'secret');
       expect(controller.step, ProvisioningStep.location);
 
-      await controller.submitLocation(lat: 24.86, lon: 67.0);
+      await controller.submitLocation(_place);
       expect(controller.step, ProvisioningStep.done);
       expect(controller.ip, '192.168.1.20');
       expect(device.saved['devkey'], 'sk_new');
       expect(device.lat, 24.86);
+      expect(device.address, '1 Example Street');
+      expect(backend.locations, isEmpty, reason: 'the monitor sends it');
       expect(backend.currentCalls, 3);
     },
   );

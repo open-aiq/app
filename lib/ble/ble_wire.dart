@@ -46,6 +46,12 @@ abstract final class Setter {
   static const password = 'PASS';
   static const latitude = 'LAT';
   static const longitude = 'LON';
+
+  /// Sent after both coordinates: a new one clears these two.
+  static const address = 'ADDR';
+
+  /// When the phone took the location, in Unix seconds.
+  static const locationTime = 'LOCTIME';
   static const deviceId = 'DEVID';
   static const deviceKey = 'DEVKEY';
 }
@@ -70,6 +76,7 @@ abstract final class Reply {
   static const okOtaCheck = 'OK: ota check';
   static const okPasswordSet = 'OK: password set';
   static const okDeviceKeySet = 'OK: device key set';
+  static const okAddressSet = 'OK: address set';
   static const otaNone = 'OTA:NONE';
   static const otaFailed = 'OTA:FAILED';
 
@@ -128,6 +135,8 @@ abstract final class DeviceErrorCode {
   static const invalidUtf8 = 'INVALID_UTF8';
   static const invalidLat = 'INVALID_LAT';
   static const invalidLon = 'INVALID_LON';
+  static const invalidAddress = 'INVALID_ADDR';
+  static const invalidLocationTime = 'INVALID_LOCTIME';
   static const unknownCommand = 'UNKNOWN_COMMAND';
 }
 
@@ -141,6 +150,9 @@ const deviceErrorMessages = <String, String>{
   DeviceErrorCode.invalidUtf8: "The monitor couldn't read that text.",
   DeviceErrorCode.invalidLat: 'That latitude is out of range (-90 to 90).',
   DeviceErrorCode.invalidLon: 'That longitude is out of range (-180 to 180).',
+  DeviceErrorCode.invalidAddress: "That address is too long for the monitor.",
+  DeviceErrorCode.invalidLocationTime:
+      "The monitor couldn't use this phone's time. Check the phone's clock.",
   DeviceErrorCode.unknownCommand:
       "The monitor didn't recognize that. Its firmware may need an update.",
 };

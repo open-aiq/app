@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:app/ble/protocol.dart';
+import 'package:app/monitor_location.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_device.dart';
@@ -119,7 +120,36 @@ void main() {
       await session.ping();
       await session.setCredentials('dev_1', 'sk_secret');
       await session.setWifi('Home', 'p:ss');
-      await session.setLocation(24.8607, 67.0011);
+      final sends = await session.setLocation(
+        MonitorLocation(
+          lat: 24.8607,
+          lon: 67.0011,
+          address: '1 Example Street, Karachi',
+          takenAt: DateTime.fromMillisecondsSinceEpoch(1793700000000),
+        ),
+      );
+      expect(sends, isTrue);
+      expect(device.address, '1 Example Street, Karachi');
+      expect(device.locationTime, 1793700000);
+      // A new coordinate clears the address and time, so they go last.
+      expect(
+        device.received
+            .map((line) => line.split(separator).first)
+            .where(
+              const {
+                Setter.latitude,
+                Setter.longitude,
+                Setter.address,
+                Setter.locationTime,
+              }.contains,
+            ),
+        [
+          Setter.latitude,
+          Setter.longitude,
+          Setter.address,
+          Setter.locationTime,
+        ],
+      );
       final result = await session.save();
       expect(result.ok, isTrue);
       expect(result.ip, '192.168.1.20');
@@ -227,9 +257,20 @@ void main() {
       await session.ping();
     });
 
+    test('older firmware takes the place but cannot send it', () async {
+      device.oldFirmware = true;
+      final sends = await session.setLocation(
+        MonitorLocation(lat: 24.86, lon: 67, takenAt: DateTime.utc(2027)),
+      );
+      expect(sends, isFalse);
+      expect(device.lat, 24.86);
+    });
+
     test('coordinates out of range are refused when set', () async {
       await expectLater(
-        session.setLocation(91, 67),
+        session.setLocation(
+          MonitorLocation(lat: 91, lon: 67, takenAt: DateTime.utc(2027)),
+        ),
         throwsA(
           isA<BleProtocolException>().having(
             (e) => e.code,
@@ -239,7 +280,9 @@ void main() {
         ),
       );
       await expectLater(
-        session.setLocation(24.86, 181),
+        session.setLocation(
+          MonitorLocation(lat: 24.86, lon: 181, takenAt: DateTime.utc(2027)),
+        ),
         throwsA(
           isA<BleProtocolException>().having(
             (e) => e.code,

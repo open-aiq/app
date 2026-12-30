@@ -17,11 +17,6 @@ class MonitorMaintenance {
     await _save();
   }
 
-  Future<void> setLocation(double lat, double lon) async {
-    await session.setLocation(lat, lon);
-    await _save();
-  }
-
   /// Issues a new device key for the monitor with internal id [id] and
   /// stores it on the monitor. The old key stops working at once, so this
   /// only runs while connected, when the monitor can take the new one.
