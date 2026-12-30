@@ -178,9 +178,24 @@ Map<String, dynamic>? currentJson(String id) {
     'last_seen': _iso(seen),
     'sample_count': seed.offline ? 4 : 58,
     'location': seed.location
-        ? {'lat': seed.lat, 'lon': seed.lon, 'provider': 'phone'}
+        ? {'lat': seed.lat, 'lon': seed.lon, 'provider': 'app'}
         : null,
   };
+}
+
+/// `GET /devices/{id}/locations`: one entry, or none.
+List<Map<String, dynamic>> locationsJson(String id) {
+  final seed = _seed(id);
+  if (seed == null || !seed.location) return const [];
+  return [
+    {
+      'lat': seed.lat,
+      'lon': seed.lon,
+      'address': '1 Example Street',
+      'source': 'app',
+      'taken_at': _iso(DateTime.now().subtract(const Duration(days: 30))),
+    },
+  ];
 }
 
 typedef _Timeline = ({Duration step, int count, String Function(String) label});

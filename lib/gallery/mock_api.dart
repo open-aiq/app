@@ -27,6 +27,7 @@ class MockApi {
 
   final List<Map<String, dynamic>> _devices = devicesJson();
   final Map<String, Map<String, dynamic>> _jobs = {};
+  final Map<String, List<Map<String, dynamic>>> _locations = {};
 
   Future<http.Response> _handle(http.Request request) async {
     await Future<void>.delayed(delay);
@@ -88,6 +89,19 @@ class MockApi {
         return _json({
           'data': {...job, 'status': 'cancelled'},
         });
+      case ('GET', final p) when p == ApiPath.locations(id):
+        return _json({'data': _locations[id] ?? locationsJson(id)});
+      case ('POST', final p) when p == ApiPath.locations(id):
+        final sent = (jsonDecode(request.body) as Map).cast<String, Object?>();
+        final entry = {
+          'lat': sent['lat'],
+          'lon': sent['lon'],
+          'address': sent['address'],
+          'source': 'app',
+          'taken_at': DateTime.now().toUtc().toIso8601String(),
+        };
+        _locations[id] = [entry, ...(_locations[id] ?? locationsJson(id))];
+        return _json({'data': entry}, 201);
       case ('GET', final p) when p == ApiPath.logs(id):
         return _json({
           'data': _filterLogs(logsJson(id), request.url.queryParameters),

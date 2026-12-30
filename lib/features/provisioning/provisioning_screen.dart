@@ -1,15 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:geolocator/geolocator.dart';
 
-import '../../errors.dart';
 import '../../ble/connection_manager.dart';
-import '../../ble/protocol.dart';
 import '../../services.dart';
 import '../../widgets/aiq_app_bar.dart';
 import '../../widgets/monitor_illustration.dart';
 import '../../widgets/sections.dart';
 import '../../widgets/states.dart';
 import '../../widgets/wifi_picker.dart';
+import '../location/location_form.dart';
 import 'connect_screen.dart';
 import 'provisioning_controller.dart';
 import '../../theme.dart';
@@ -317,114 +315,28 @@ class _WifiStepState extends State<_WifiStep> {
   }
 }
 
-class _LocationStep extends StatefulWidget {
+class _LocationStep extends StatelessWidget {
   const _LocationStep({required this.controller});
 
   final ProvisioningController controller;
 
   @override
-  State<_LocationStep> createState() => _LocationStepState();
-}
-
-class _LocationStepState extends State<_LocationStep> {
-  final _lat = TextEditingController();
-  final _lon = TextEditingController();
-  bool _locating = false;
-  String? _locationError;
-
-  @override
-  void dispose() {
-    _lat.dispose();
-    _lon.dispose();
-    super.dispose();
-  }
-
-  Future<void> _useCurrentLocation() async {
-    setState(() {
-      _locating = true;
-      _locationError = null;
-    });
-    try {
-      final position = await currentPosition();
-      _lat.text = position.latitude.toStringAsFixed(6);
-      _lon.text = position.longitude.toStringAsFixed(6);
-    } catch (e) {
-      _locationError = friendlyError(
-        e,
-        fallback: "Couldn't get this phone's location. Enter the coordinates instead.",
-      );
-    } finally {
-      if (mounted) setState(() => _locating = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final lat = double.tryParse(_lat.text);
-    final lon = double.tryParse(_lon.text);
-    final valid =
-        lat != null && lon != null && lat.abs() <= 90 && lon.abs() <= 180;
-    return _StepScaffold(
-      title: 'Where is it?',
-      subtitle: 'Each reading carries this location. It only appears publicly if you share the exact location.',
-      children: [
-        SectionCard(
-          children: [
-            SectionRow(
-              icon: const Icon(Icons.my_location),
-              title: _locating ? 'Finding you…' : "Use this phone's location",
-              onTap: _locating ? null : _useCurrentLocation,
-              enabled: !_locating,
-            ),
-            SectionField(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _lat,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        signed: true,
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(labelText: 'Latitude'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _lon,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        signed: true,
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(labelText: 'Longitude'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        InlineError(_locationError),
-        InlineError(controller.error),
-        _actionGap,
-        FilledButton(
-          onPressed: controller.busy || !valid
-              ? null
-              : () => controller.submitLocation(lat: lat, lon: lon),
-          child: const Text('Save to monitor'),
-        ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: controller.busy ? null : () => controller.submitLocation(),
-          child: const Text('Skip for now'),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => _StepScaffold(
+    title: 'Where is it?',
+    subtitle: 'Readings are saved with this location. Only you can see the address, and the exact spot is public only if you share it.',
+    children: [
+      LocationForm(
+        submitLabel: 'Save to monitor',
+        onSubmit: controller.submitLocation,
+        busy: controller.busy,
+        error: controller.error,
+      ),
+      TextButton(
+        onPressed: controller.busy ? null : () => controller.submitLocation(),
+        child: const Text('Skip for now'),
+      ),
+    ],
+  );
 }
 
 class _VerifyStep extends StatelessWidget {
@@ -525,30 +437,5 @@ class _ButtonProgress extends StatelessWidget {
     height: 18,
     width: 18,
     child: CircularProgressIndicator(strokeWidth: 2),
-  );
-}
-
-/// The phone's current position, asking for location permission if needed.
-Future<Position> currentPosition() async {
-  if (!await Geolocator.isLocationServiceEnabled()) {
-    throw BleProtocolException(
-      'Turn on location services, or enter the coordinates.',
-    );
-  }
-  var permission = await Geolocator.checkPermission();
-  if (permission == LocationPermission.denied) {
-    permission = await Geolocator.requestPermission();
-  }
-  if (permission == LocationPermission.denied ||
-      permission == LocationPermission.deniedForever) {
-    throw BleProtocolException(
-      'Location permission was denied. Enter the coordinates instead.',
-    );
-  }
-  return Geolocator.getCurrentPosition(
-    locationSettings: const LocationSettings(
-      accuracy: LocationAccuracy.high,
-      timeLimit: Duration(seconds: 20),
-    ),
   );
 }

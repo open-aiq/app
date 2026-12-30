@@ -17,6 +17,7 @@ void main() {
       ApiPath.otaApprove(id): '/devices/abc/ota/approve',
       ApiPath.otaCancel(id): '/devices/abc/ota/cancel',
       ApiPath.logs(id): '/devices/abc/logs',
+      ApiPath.locations(id): '/devices/abc/locations',
     };
     paths.forEach((actual, expected) => expect(actual, expected));
     expect(ProblemType.noReadings, '#no-readings');

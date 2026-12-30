@@ -10,16 +10,16 @@ import '../../widgets/states.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/wifi_picker.dart';
 import '../firmware/firmware_screen.dart' show FirmwareSection, OtaState;
+import '../location/location_screen.dart';
 import '../provisioning/connect_screen.dart';
-import '../provisioning/provisioning_screen.dart' show currentPosition;
 import 'monitor_maintenance.dart';
 import '../../tokens.g.dart';
 import '../../theme.dart';
 
 /// The Settings tab of the monitor screen: everything the web dashboard can
-/// change (name, sharing, delete), plus settings that live on the monitor
-/// itself and need a Bluetooth connection (WiFi, location, device key,
-/// firmware, factory reset).
+/// change (name, sharing, delete) and the monitor's location, plus settings
+/// that live on the monitor itself and need a Bluetooth connection (WiFi,
+/// device key, firmware, factory reset).
 class DeviceSettingsView extends StatefulWidget {
   const DeviceSettingsView({
     super.key,
@@ -56,6 +56,18 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
   String? _error;
   String? _bleBusy;
   String? _bleError;
+
+  /// The current address, or what to say instead; null while it loads.
+  String? _location;
+  bool _locationAsked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_locationAsked) return;
+    _locationAsked = true;
+    _loadLocation();
+  }
 
   @override
   void dispose() {
@@ -157,15 +169,26 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
     _snack('Monitor joined ${choice.$1}');
   });
 
-  Future<void> _updateLocation() =>
-      _withDevice('Updating location', (session) async {
-        final maintenance = _maintenance(session);
-        final ble = AppServices.of(context).ble;
-        final position = await currentPosition();
-        await maintenance.setLocation(position.latitude, position.longitude);
-        await ble.refreshInfo();
-        _snack('Location updated');
-      });
+  Future<void> _loadLocation() async {
+    try {
+      final locations = await AppServices.of(context).api.locations(_device.id);
+      if (mounted) {
+        setState(() => _location = locations.firstOrNull?.label ?? 'Not set');
+      }
+    } catch (_) {
+      // Setting a new one still works; the row just can't show the old one.
+      if (mounted) setState(() => _location = "Couldn't load it");
+    }
+  }
+
+  Future<void> _changeLocation() async {
+    final saved = await Navigator.of(context).push<LoggedLocation>(
+      MaterialPageRoute(builder: (_) => LocationScreen(deviceId: _device.id)),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _location = saved.label);
+    _snack('Location saved');
+  }
 
   Future<void> _replaceKey() async {
     final confirmed = await confirmDialog(
@@ -316,6 +339,12 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                   icon: const Icon(Icons.copy_outlined, size: 20),
                 ),
               ),
+              SectionRow(
+                icon: const Icon(Icons.place_outlined),
+                title: 'Location',
+                subtitle: _location ?? 'Loading…',
+                onTap: _changeLocation,
+              ),
               ...sharingSwitches(
                 value: _sharing,
                 onChanged: (sharing) => setState(() => _sharing = sharing),
@@ -371,13 +400,6 @@ class _DeviceSettingsViewState extends State<DeviceSettingsView> {
                 icon: const Icon(Icons.wifi),
                 title: 'Change WiFi network',
                 onTap: _changeWifi,
-                enabled: idle,
-              ),
-              SectionRow(
-                icon: const Icon(Icons.my_location),
-                title: 'Update location',
-                subtitle: "Uses this phone's location",
-                onTap: _updateLocation,
                 enabled: idle,
               ),
               SectionRow(
