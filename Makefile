@@ -31,7 +31,7 @@ KEYSTORE ?= $(HOME)/.config/open-aiq/upload-keystore.jks
 RELEASE_BRANCH ?= main
 DIST           ?= dist
 
-.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test ci\:readme readme\:check build\:apk build\:aab build\:ios keystore clean release
+.PHONY: help init flutter\:check devices dev dev\:prod gallery gallery\:web format\:fix format\:check lint\:check lint\:fix test verify ci ci\:flutter ci\:format ci\:lint ci\:test ci\:readme ci\:workflows readme\:check build\:apk build\:aab build\:ios keystore clean release
 
 ## help: Show available commands
 help:
@@ -118,13 +118,14 @@ verify:
 	@$(MAKE) --no-print-directory test
 	@$(MAKE) --no-print-directory readme:check
 
-## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test, ci:readme
+## ci: Run every CI step, as PRs into main and make release do: ci:flutter, ci:format, ci:lint, ci:test, ci:readme, ci:workflows
 ci:
 	@$(MAKE) --no-print-directory ci:flutter
 	@$(MAKE) --no-print-directory ci:format
 	@$(MAKE) --no-print-directory ci:lint
 	@$(MAKE) --no-print-directory ci:test
 	@$(MAKE) --no-print-directory ci:readme
+	@$(MAKE) --no-print-directory ci:workflows
 
 ## ci:flutter: CI step: check the installed Flutter is the pinned one
 ci\:flutter:
@@ -145,6 +146,11 @@ ci\:lint:
 ci\:test:
 	@$(CI_STEP) ci:test "Unit and widget tests" "flutter test" \
 		$(MAKE) --no-print-directory --silent test
+
+## ci:workflows: CI step: check workflows build their JSON with jq
+ci\:workflows:
+	@$(CI_STEP) ci:workflows "Workflow JSON is built with jq" "bash scripts/check-workflow-json.sh" \
+		bash scripts/check-workflow-json.sh
 
 ## ci:readme: CI step: check README.md is a link stub to the docs site
 ci\:readme:

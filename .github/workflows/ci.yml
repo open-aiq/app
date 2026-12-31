@@ -1,6 +1,8 @@
 # Checks every PR into main with `make ci`, the same steps `make release`
 # runs before it builds. Each step is its own make target, so a failure
 # points at it; run `make ci:<step>` to repeat one locally.
+# The merge queue runs it again on main plus the PR, and only merges if that
+# passes, so a push to main runs no checks; it only pings the docs site.
 name: CI
 
 on:
@@ -8,6 +10,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -17,9 +20,10 @@ jobs:
   ci:
     name: make ci
     runs-on: ubuntu-latest
+    # Skipped on a push to main: the merge queue already checked that commit.
     # A PR from deploy is the back-merge after a release; that code was
-    # already checked, so skip it.
-    if: github.head_ref != 'deploy'
+    # already checked too.
+    if: github.event_name != 'push' && github.head_ref != 'deploy'
     steps:
       - uses: actions/checkout@v7
       # Same Flutter as release builds (make release runs on your Mac), so CI
@@ -41,6 +45,8 @@ jobs:
         run: make ci:test
       - name: README · link stub to the docs site
         run: make ci:readme
+      - name: Workflows · JSON built with jq
+        run: make ci:workflows
 
   # The docs site reads this repository's code at build time. After a push
   # to main, send it a code-push event; its refs.yml workflow checks the
@@ -49,7 +55,6 @@ jobs:
   docs-refs:
     name: Ask docs to check code references
     if: github.event_name == 'push'
-    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
